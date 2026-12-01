@@ -459,7 +459,6 @@ app.post('/api/admin/extend-all', adminAuth, async (req, res) => {
 // ===== Lấy key miễn phí =====
 // Các gói (mỗi key 1 thiết bị):
 //   vượt 1 link -> key 3 giờ | vượt 2 link -> key 6 giờ | vượt 4 link -> key 1 ngày
-//   không vượt  -> key test 30 phút, mỗi ngày (giờ Việt Nam) chỉ nhận 1 lần
 // Luồng vượt link: /get -> link rút gọn 1 -> /claim -> link rút gọn 2 -> ... -> /claim -> server tạo key.
 // Biến môi trường (tùy chọn):
 //   SHORTENER_API_URL  : URL API của web rút gọn, có chỗ {url}
@@ -478,7 +477,6 @@ const PLANS = {
   '2': { steps: 2, duration: '6h' },
   '4': { steps: 4, duration: '1d' },
 };
-const TEST_DURATION = '30m';
 
 function sha(s) {
   return crypto.createHash('sha256').update(String(s) + ADMIN_PASSWORD).digest('hex').slice(0, 32);
@@ -493,22 +491,6 @@ function clientIp(req) {
 function siteBase(req) {
   return SITE_URL || (req.protocol + '://' + req.get('host'));
 }
-function cidHashOf(cid) {
-  cid = String(cid || '');
-  return /^[a-f0-9]{32}$/.test(cid) ? sha('c' + cid) : null;
-}
-// Ngày hiện tại theo giờ Việt Nam (UTC+7), dạng YYYY-MM-DD
-function todayVN() {
-  return new Date(Date.now() + 7 * H).toISOString().slice(0, 10);
-}
-async function testUsedToday(ipHash, cidHash) {
-  const today = todayVN();
-  const refs = [db.ref('testcool/' + ipHash)];
-  if (cidHash) refs.push(db.ref('testcool/' + cidHash));
-  const vals = await Promise.all(refs.map((r) => r.once('value')));
-  return vals.some((v) => v.val() === today);
-}
-
 async function createFreeKey(duration, note, now) {
   const key = genKey();
   await db.ref('keys/' + key).set({
@@ -543,37 +525,13 @@ async function makeShortLink(dest) {
   return link;
 }
 
-app.get('/api/gate/info', async (req, res) => {
-  let testUsed = false;
-  try { testUsed = await testUsedToday(sha(clientIp(req)), cidHashOf(req.query.cid)); } catch (e) { console.error(e); }
+app.get('/api/gate/info', (req, res) => {
   res.json({
     ok: true,
     configured: !!SHORTENER_API_URL,
     plans: PLANS,
-    testDuration: TEST_DURATION,
-    testUsed,
     devices: FREE_KEY_DEVICES,
   });
-});
-
-// Key test: không cần vượt link, mỗi ngày 1 lần
-app.post('/api/gate/test', rateLimit(10, 60 * 1000), async (req, res) => {
-  try {
-    const ipHash = sha(clientIp(req));
-    const cidHash = cidHashOf(req.body.cid);
-    const today = todayVN();
-    const USED = { ok: false, message: 'Hôm nay bạn đã nhận key test rồi. Quay lại vào ngày mai nhé.' };
-    if (await testUsedToday(ipHash, cidHash)) return res.json(USED);
-    // giữ chỗ trong ngày bằng transaction để 2 yêu cầu cùng lúc không lấy được 2 key
-    const tx = await db.ref('testcool/' + ipHash).transaction((cur) => (cur === today ? undefined : today));
-    if (!tx.committed) return res.json(USED);
-    if (cidHash) await db.ref('testcool/' + cidHash).set(today);
-    const key = await createFreeKey(TEST_DURATION, 'free-test', Date.now());
-    res.json({ ok: true, key, duration: TEST_DURATION });
-  } catch (e) {
-    console.error('GATE TEST ERROR:', e);
-    res.status(500).json({ ok: false, message: 'Lỗi server' });
-  }
 });
 
 // Bắt đầu vượt link: {plan: "1" | "2" | "4", cid}
@@ -690,7 +648,7 @@ app.get('/health', (req, res) => res.send('ok'));
 
 // ===== Dọn dẹp tự động =====
 // - Xóa key đã hết hạn (không đụng tới key vĩnh viễn, key đang đóng băng, hoặc khi đang bảo trì)
-// - Xóa phiên vượt link cũ và dữ liệu giới hạn key test của các ngày trước
+// - Xóa phiên vượt link cũ
 let cleaning = false;
 async function cleanup() {
   if (cleaning) return;
@@ -714,9 +672,6 @@ async function cleanup() {
       const v = c.val();
       if (!v || !v.createdAt || now - v.createdAt > 6 * H) updates['sessions/' + c.key] = null;
     });
-    const today = todayVN();
-    const tc = await db.ref('testcool').once('value');
-    tc.forEach((c) => { if (c.val() !== today) updates['testcool/' + c.key] = null; });
     if (Object.keys(updates).length) await db.ref().update(updates);
     if (deleted) console.log('Đã xóa ' + deleted + ' key hết hạn');
   } catch (e) {

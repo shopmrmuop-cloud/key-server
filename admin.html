@@ -4,119 +4,204 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#090617">
 <title>Admin - Quản lý key</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --mut:#8b93a5; --acc:#4f8cff; --ok:#3ecf8e; --err:#ff6b6b; --warn:#f5a524; --ice:#5ac8fa; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; padding:16px; }
-  .wrap { max-width:1100px; margin:0 auto; }
-  h1 { font-size:20px; margin:0 0 16px; }
-  h2 { font-size:15px; margin:0 0 10px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
-  input, select { padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#0f1115; color:var(--text); font-size:14px; }
-  button { padding:9px 14px; border:0; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; color:#fff; background:var(--acc); }
-  button.sec { background:#2a2f3a; } button.danger { background:#c0392b; } button.warn { background:#b9770e; } button.ice { background:#1f7fa8; }
-  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  #login { max-width:340px; margin:80px auto; }
-  #app { display:none; }
-  table { width:100%; border-collapse:collapse; font-size:13px; }
-  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
-  th { color:var(--mut); font-weight:600; }
-  .tblwrap { overflow-x:auto; }
-  .tag { padding:2px 8px; border-radius:99px; font-size:12px; font-weight:600; white-space:nowrap; }
-  .t-ok { background:#12372a; color:var(--ok); } .t-wait { background:#2a2f3a; color:var(--mut); }
-  .t-exp { background:#3b2a12; color:var(--warn); } .t-ban { background:#3b1a1a; color:var(--err); } .t-ice { background:#123043; color:var(--ice); }
-  code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; cursor:pointer; }
-  #out { white-space:pre; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; margin-top:12px; background:#0f1115; border:1px solid var(--line); border-radius:8px; padding:10px; display:none; overflow-x:auto; }
+  :root { --bg:#090617; --glass:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.12); --line:rgba(255,255,255,.14); --text:#f6f3ff; --mut:#b4acd6; --v:#8b5cf6; --p:#ec4899; --c:#22d3ee; --mint:#34d399; --amber:#fbbf24; --rose:#fb7185; --ice:#38bdf8; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { color-scheme:dark; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.5; -webkit-font-smoothing:antialiased; overflow-x:hidden; }
+  [hidden] { display:none !important; }
+  .bg { position:fixed; inset:0; z-index:-1; overflow:hidden; }
+  .bg i { position:absolute; border-radius:50%; filter:blur(90px); }
+  .bg i:nth-child(1) { width:380px; height:380px; background:var(--v); top:-160px; left:-120px; opacity:.5; }
+  .bg i:nth-child(2) { width:320px; height:320px; background:var(--p); top:300px; right:-180px; opacity:.3; }
+  .bg i:nth-child(3) { width:340px; height:340px; background:var(--c); bottom:-180px; left:-80px; opacity:.22; }
+
+  .wrap { max-width:760px; margin:0 auto; padding:22px 16px 48px; }
+  h1 { font-size:24px; font-weight:800; letter-spacing:-.02em; line-height:1.2; margin:0; }
+  h2 { font-size:16px; font-weight:700; margin:0 0 14px; }
+  .card { padding:18px; border-radius:24px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); margin-bottom:14px; }
   .mut { color:var(--mut); }
-  .acts button { margin:2px 2px 2px 0; padding:5px 8px; font-size:12px; }
-  #banner { display:none; background:#123043; border:1px solid var(--ice); color:var(--ice); border-radius:10px; padding:12px; margin-bottom:12px; font-size:14px; line-height:1.5; }
-  .small { font-size:12px; color:var(--mut); margin-top:8px; line-height:1.5; }
+  :focus-visible { outline:2px solid #c4b5fd; outline-offset:2px; border-radius:10px; }
+  .logo { width:56px; height:56px; margin:0 auto 14px; border-radius:18px; display:grid; place-items:center; background:linear-gradient(140deg,var(--v),var(--p)); box-shadow:0 14px 34px -8px rgba(236,72,153,.65),inset 0 1px 0 rgba(255,255,255,.35); }
+  .logo svg { width:28px; height:28px; stroke:#fff; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+  input, select { width:100%; padding:13px 14px; border-radius:14px; border:0; background:#0d0a22; box-shadow:inset 0 0 0 1px var(--line); color:#fff; font:inherit; font-size:15px; transition:box-shadow .15s; }
+  select { appearance:none; -webkit-appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4acd6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:18px; padding-right:38px; }
+  input::placeholder { color:#5b5586; }
+  input:focus, select:focus { outline:none; box-shadow:0 0 0 2px var(--v),0 0 22px -6px var(--p); }
+  label { display:block; font-size:13px; font-weight:500; color:var(--mut); margin:0 0 6px 2px; }
+  .btn { padding:13px 18px; border:0; border-radius:14px; font:inherit; font-weight:700; font-size:15px; cursor:pointer; color:#fff; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:0 14px 28px -12px var(--p),inset 0 1px 0 rgba(255,255,255,.3); transition:transform .15s,filter .15s; }
+  .btn:hover { filter:brightness(1.1); transform:translateY(-1px); }
+  .btn:disabled { opacity:.5; cursor:wait; transform:none; }
+  .btn.ghost { background:var(--glass2); box-shadow:inset 0 0 0 1px var(--line); }
+  .btn.ice { background:linear-gradient(120deg,#0ea5e9,#6366f1); box-shadow:0 14px 28px -12px #0ea5e9,inset 0 1px 0 rgba(255,255,255,.3); }
+  .btn.warn { background:linear-gradient(120deg,#f59e0b,#ef4444); box-shadow:0 14px 28px -12px #ef4444,inset 0 1px 0 rgba(255,255,255,.3); }
+  .btn.block { width:100%; }
+
+  /* đăng nhập */
+  #login { max-width:380px; margin:80px auto 0; padding:0 16px; text-align:center; }
+  #login .card { padding:28px 22px; }
+  #login h1 { margin-bottom:18px; }
+  #loginErr { color:var(--rose); font-size:14px; margin-top:12px; min-height:20px; }
+
+  /* đầu trang + thống kê */
+  .top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+  .top .left { display:flex; align-items:center; gap:12px; }
+  .top .logo { margin:0; width:46px; height:46px; border-radius:15px; }
+  .top .logo svg { width:23px; height:23px; }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px; }
+  .stat { padding:12px 6px; border-radius:18px; text-align:center; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); }
+  .stat b { display:block; font-size:22px; font-weight:800; line-height:1.1; }
+  .stat span { font-size:12px; color:var(--mut); }
+  .stat.ok b { color:var(--mint); } .stat.wait b { color:#c4b5fd; } .stat.ice b { color:var(--ice); } .stat.exp b { color:var(--amber); }
+
+  /* bảo trì */
+  #banner { margin:0 0 14px; padding:12px 14px; border-radius:16px; background:rgba(56,189,248,.14); box-shadow:inset 0 0 0 1px rgba(56,189,248,.5); color:#bae6fd; font-size:14px; }
+  .actions { display:grid; gap:10px; }
+  .inline { display:grid; grid-template-columns:90px 1fr; gap:10px; }
+  .hint { font-size:12.5px; color:var(--mut); margin:12px 2px 0; line-height:1.55; }
+
+  /* tạo key */
+  .form { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .form .full { grid-column:1 / -1; }
+  #out { margin-top:16px; }
+  .keyring { padding:2px; border-radius:18px; background:linear-gradient(120deg,var(--v),var(--p),var(--c)); box-shadow:0 14px 34px -16px var(--p); }
+  .keys { padding:14px; border-radius:16px; background:#0d0a22; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:16px; font-weight:700; letter-spacing:.04em; line-height:1.9; text-align:center; word-break:break-all; user-select:all; white-space:pre-line; }
+  .outmsg { padding:14px; border-radius:16px; background:#0d0a22; box-shadow:inset 0 0 0 1px var(--line); font-size:14px; color:var(--mut); }
+  .outmsg.err { color:var(--rose); }
+
+  /* danh sách */
+  .tools { display:grid; gap:10px; margin-bottom:12px; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:none; padding:8px 14px; border:0; border-radius:99px; font:inherit; font-size:13.5px; font-weight:500; color:var(--mut); cursor:pointer; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); }
+  .chip.on { color:#fff; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:none; font-weight:700; }
+  #stats { font-size:13px; color:var(--mut); margin:0 2px 10px; }
+  .item { padding:14px; border-radius:20px; background:rgba(13,10,34,.55); box-shadow:inset 0 0 0 1px var(--line); margin-bottom:10px; }
+  .item .head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .item code { font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:16px; font-weight:700; letter-spacing:.04em; cursor:pointer; word-break:break-all; }
+  .tag { flex:none; padding:3px 11px; border-radius:99px; font-size:12.5px; font-weight:700; white-space:nowrap; }
+  .t-ok { background:rgba(52,211,153,.16); color:var(--mint); } .t-wait { background:rgba(196,181,253,.16); color:#c4b5fd; }
+  .t-exp { background:rgba(251,191,36,.16); color:var(--amber); } .t-ban { background:rgba(251,113,133,.16); color:var(--rose); } .t-ice { background:rgba(56,189,248,.16); color:var(--ice); }
+  .meta { display:grid; grid-template-columns:repeat(2,1fr); gap:8px 14px; margin:12px 0; font-size:13.5px; }
+  .meta div span { display:block; font-size:12px; color:var(--mut); }
+  .meta div b { font-weight:600; }
+  .meta .wide { grid-column:1 / -1; }
+  .acts { display:flex; flex-wrap:wrap; gap:6px; }
+  .acts button { padding:8px 12px; border:0; border-radius:12px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; color:#fff; background:var(--glass2); box-shadow:inset 0 0 0 1px var(--line); }
+  .acts button:hover { filter:brightness(1.2); }
+  .acts .a-ice { background:rgba(56,189,248,.2); color:#bae6fd; box-shadow:inset 0 0 0 1px rgba(56,189,248,.4); }
+  .acts .a-warn { background:rgba(251,191,36,.16); color:var(--amber); box-shadow:inset 0 0 0 1px rgba(251,191,36,.35); }
+  .acts .a-del { background:rgba(251,113,133,.16); color:var(--rose); box-shadow:inset 0 0 0 1px rgba(251,113,133,.35); }
+  .empty { text-align:center; padding:28px 0; color:var(--mut); font-size:14px; }
+
+  #toast { position:fixed; left:50%; bottom:26px; transform:translate(-50%,30px); padding:11px 18px; border-radius:99px; background:#1f1a45; box-shadow:inset 0 0 0 1px var(--line),0 14px 30px -10px #000; font-size:14px; font-weight:600; opacity:0; pointer-events:none; transition:opacity .2s,transform .2s; }
+  #toast.on { opacity:1; transform:translate(-50%,0); }
+  @media (max-width:420px) { .stats { grid-template-columns:repeat(2,1fr); } }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
 </head>
 <body>
-<div id="login" class="card">
-  <h1>Đăng nhập admin</h1>
-  <div class="row"><input type="password" id="pw" placeholder="Mật khẩu admin" style="flex:1"><button id="btnLogin">Vào</button></div>
-  <div id="loginErr" style="color:var(--err);font-size:13px;margin-top:10px"></div>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<div id="login">
+  <div class="card">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></div>
+    <h1>Đăng nhập admin</h1>
+    <input type="password" id="pw" placeholder="Mật khẩu admin" autocomplete="current-password">
+    <button class="btn block" id="btnLogin" style="margin-top:12px">Vào</button>
+    <div id="loginErr" role="alert"></div>
+  </div>
 </div>
 
-<div id="app" class="wrap">
-  <div class="row" style="justify-content:space-between;margin-bottom:12px">
-    <h1 style="margin:0">Quản lý key</h1>
-    <button class="sec" id="btnLogout">Đăng xuất</button>
-  </div>
-
-  <div class="card">
-    <h2>Bảo trì (áp dụng cho tất cả key)</h2>
-    <div id="banner"></div>
-    <div class="row">
-      <button id="btnFreezeAll" class="ice">Đóng băng tất cả key</button>
-      <span class="mut" style="margin:0 4px">|</span>
-      <input type="number" id="extAllNum" value="1" min="0" step="any" style="width:80px">
-      <select id="extAllUnit"><option value="1">giờ</option><option value="24" selected>ngày</option></select>
-      <button id="btnExtendAll">Bù thời gian tất cả key</button>
+<main id="app" class="wrap" hidden>
+  <div class="top">
+    <div class="left">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></div>
+      <h1>Quản lý key</h1>
     </div>
-    <div class="small">Đóng băng: thời gian mọi key ngừng đếm, app không dùng được (báo bảo trì). Rã đông sẽ tự cộng đúng khoảng thời gian đã dừng vào hạn của từng key. Bù thời gian: cộng thêm cho các key đang hoạt động (chưa hết hạn).</div>
+    <button class="btn ghost" id="btnLogout">Đăng xuất</button>
   </div>
 
-  <div class="card">
+  <div class="stats" id="statTiles"></div>
+
+  <section class="card">
     <h2>Tạo key mới</h2>
-    <div class="row">
-      <select id="dur">
-        <option value="30m">30 phút</option>
-        <option value="1h">1 giờ</option>
-        <option value="3h">3 giờ</option>
-        <option value="6h">6 giờ</option>
-        <option value="1d">1 ngày</option>
-        <option value="3d">3 ngày</option>
-        <option value="7d">7 ngày</option>
-        <option value="10d">10 ngày</option>
-        <option value="15d">15 ngày</option>
-        <option value="30d">30 ngày</option>
-        <option value="3m">3 tháng</option>
-        <option value="6m">6 tháng</option>
-        <option value="1y">1 năm</option>
-        <option value="perm">Vĩnh viễn</option>
-      </select>
-      <input type="number" id="count" value="1" min="1" max="100" style="width:80px" title="Số lượng key">
-      <input type="number" id="maxdev" value="1" min="1" max="100" style="width:80px" title="Số thiết bị mỗi key">
-      <span class="mut" style="font-size:12px">key / TB mỗi key</span>
-      <input id="note" placeholder="Ghi chú (tên khách...)" style="flex:1;min-width:140px">
-      <button id="btnCreate">Tạo key</button>
+    <div class="form">
+      <div class="full">
+        <label for="dur">Thời hạn</label>
+        <select id="dur">
+          <option value="30m">30 phút</option>
+          <option value="1h">1 giờ</option>
+          <option value="3h">3 giờ</option>
+          <option value="6h">6 giờ</option>
+          <option value="1d" selected>1 ngày</option>
+          <option value="3d">3 ngày</option>
+          <option value="7d">7 ngày</option>
+          <option value="10d">10 ngày</option>
+          <option value="15d">15 ngày</option>
+          <option value="30d">30 ngày</option>
+          <option value="3m">3 tháng</option>
+          <option value="6m">6 tháng</option>
+          <option value="1y">1 năm</option>
+          <option value="perm">Vĩnh viễn</option>
+        </select>
+      </div>
+      <div><label for="count">Số lượng key</label><input type="number" id="count" value="1" min="1" max="100" inputmode="numeric"></div>
+      <div><label for="maxdev">Số thiết bị mỗi key</label><input type="number" id="maxdev" value="1" min="1" max="100" inputmode="numeric"></div>
+      <div class="full"><label for="note">Ghi chú (tên khách...)</label><input id="note" placeholder="Không bắt buộc"></div>
+      <div class="full"><button class="btn block" id="btnCreate">Tạo key</button></div>
     </div>
-    <div id="out"></div>
-  </div>
+    <div id="out" hidden></div>
+  </section>
 
-  <div class="card">
-    <div class="row" style="margin-bottom:10px">
-      <input id="search" placeholder="Tìm key / ghi chú..." style="flex:1;min-width:140px">
-      <select id="filter">
-        <option value="">Tất cả</option>
-        <option value="wait">Chưa kích hoạt</option>
-        <option value="ok">Đang hoạt động</option>
-        <option value="ice">Đóng băng</option>
-        <option value="exp">Hết hạn</option>
-        <option value="ban">Bị khóa</option>
-      </select>
-      <button class="sec" id="btnRefresh">Làm mới</button>
+  <section class="card">
+    <h2>Bảo trì</h2>
+    <div id="banner" hidden></div>
+    <div class="actions">
+      <button class="btn ice block" id="btnFreezeAll">Đóng băng tất cả key</button>
+      <div class="inline">
+        <input type="number" id="extAllNum" value="1" min="0" step="any" inputmode="decimal" aria-label="Số lượng">
+        <select id="extAllUnit" aria-label="Đơn vị"><option value="1">giờ</option><option value="24" selected>ngày</option></select>
+      </div>
+      <button class="btn ghost block" id="btnExtendAll">Bù thời gian cho tất cả key</button>
     </div>
-    <div class="mut" id="stats" style="font-size:13px;margin-bottom:8px"></div>
-    <div class="tblwrap">
-      <table>
-        <thead><tr><th>Key</th><th>Loại</th><th>Trạng thái</th><th>Hết hạn</th><th>TB</th><th>Reset</th><th>Ghi chú</th><th></th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
+    <p class="hint">Đóng băng: thời gian mọi key ngừng đếm, app báo bảo trì. Rã đông sẽ tự cộng đúng khoảng thời gian đã dừng vào hạn từng key. Bù thời gian: cộng thêm cho các key đang hoạt động (chưa hết hạn).</p>
+  </section>
+
+  <section class="card">
+    <h2>Danh sách key</h2>
+    <div class="tools">
+      <input id="search" placeholder="Tìm key hoặc ghi chú..." aria-label="Tìm key">
+      <div class="chips" id="chips"></div>
     </div>
-  </div>
-</div>
+    <div id="stats" role="status"></div>
+    <div id="rows"></div>
+    <button class="btn ghost block" id="btnRefresh">Làm mới danh sách</button>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const DUR = { '30m': '30 phút', '1h': '1 giờ', '3h': '3 giờ', '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '10d': '10 ngày', '15d': '15 ngày', '30d': '30 ngày', '3m': '3 tháng', '6m': '6 tháng', '1y': '1 năm', 'perm': 'Vĩnh viễn' };
+const LABEL = { ok: 'Hoạt động', wait: 'Chưa dùng', exp: 'Hết hạn', ban: 'Khóa', ice: 'Đóng băng' };
+const CLS = { ok: 't-ok', wait: 't-wait', exp: 't-exp', ban: 't-ban', ice: 't-ice' };
+const FILTERS = [['', 'Tất cả'], ['ok', 'Hoạt động'], ['wait', 'Chưa dùng'], ['ice', 'Đóng băng'], ['exp', 'Hết hạn'], ['ban', 'Bị khóa']];
 let token = '';
 try { token = sessionStorage.getItem('adm') || ''; } catch (e) {}
-let all = [], maxResets = 3, freeze = null;
+let all = [], maxResets = 3, freeze = null, filter = '';
+
+function toast(t) {
+  const el = $('toast'); el.textContent = t; el.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 1800);
+}
+async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Đã sao chép'); } catch (e) { toast('Không sao chép được, hãy giữ vào key'); } }
 
 async function api(path, body) {
   const opt = { headers: { 'x-admin-token': token, 'Content-Type': 'application/json' } };
@@ -127,7 +212,7 @@ async function api(path, body) {
   try { return JSON.parse(text); }
   catch { return { ok: false, message: 'Server trả về lỗi ' + r.status + ': ' + text.replace(/<[^>]*>/g, ' ').slice(0, 150) }; }
 }
-function logout() { try { sessionStorage.removeItem('adm'); } catch (e) {} token = ''; $('app').style.display = 'none'; $('login').style.display = 'block'; }
+function logout() { try { sessionStorage.removeItem('adm'); } catch (e) {} token = ''; $('app').hidden = true; $('login').hidden = false; }
 function stateOf(k) {
   if (k.status === 'banned') return 'ban';
   if (k.frozen || (freeze && k.activatedAt && !k.expired)) return 'ice';
@@ -135,68 +220,91 @@ function stateOf(k) {
   if (k.activatedAt) return 'ok';
   return 'wait';
 }
-const LABEL = { ok: 'Hoạt động', wait: 'Chưa dùng', exp: 'Hết hạn', ban: 'Khóa', ice: 'Đóng băng' };
-const CLS = { ok: 't-ok', wait: 't-wait', exp: 't-exp', ban: 't-ban', ice: 't-ice' };
 function fdate(ts) { return ts ? new Date(ts).toLocaleString('vi-VN') : '—'; }
 function fdur(ms) {
-  const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
-  return (d ? d + ' ngày ' : '') + h + ' giờ ' + (m % 60) + ' phút';
+  const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+  return (d ? d + ' ngày ' : '') + (h || d ? h + ' giờ ' : '') + (m % 60) + ' phút';
 }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
+function renderStats() {
+  const c = { ok: 0, wait: 0, ice: 0, exp: 0, ban: 0 };
+  all.forEach((k) => { c[stateOf(k)]++; });
+  const box = $('statTiles'); box.textContent = '';
+  [['', all.length, 'Tổng key'], ['ok', c.ok, 'Hoạt động'], ['wait', c.wait, 'Chưa dùng'], ['ice', c.ice, 'Đóng băng']].forEach(([cls, n, label]) => {
+    const t = el('div', 'stat ' + cls); t.append(el('b', '', String(n)), el('span', '', label)); box.appendChild(t);
+  });
+}
 function renderBanner() {
   const b = $('banner');
   if (freeze) {
-    b.style.display = 'block';
-    b.textContent = 'ĐANG BẢO TRÌ: tất cả key đang đóng băng từ ' + fdate(freeze.since) + '. Bấm "Rã đông" để mở lại và tự bù thời gian.';
+    b.hidden = false;
+    b.textContent = 'Đang bảo trì: tất cả key đóng băng từ ' + fdate(freeze.since) + '. Bấm "Rã đông" để mở lại và tự bù thời gian.';
     $('btnFreezeAll').textContent = 'Rã đông tất cả key';
-    $('btnFreezeAll').className = 'warn';
+    $('btnFreezeAll').className = 'btn warn block';
   } else {
-    b.style.display = 'none';
+    b.hidden = true;
     $('btnFreezeAll').textContent = 'Đóng băng tất cả key';
-    $('btnFreezeAll').className = 'ice';
+    $('btnFreezeAll').className = 'btn ice block';
   }
 }
-
-function render() {
-  renderBanner();
-  const q = $('search').value.trim().toLowerCase(), f = $('filter').value;
-  const tbody = $('rows'); tbody.textContent = '';
-  const list = all.filter((k) => (!f || stateOf(k) === f) && (!q || k.key.toLowerCase().includes(q) || k.note.toLowerCase().includes(q)));
+function renderChips() {
+  const box = $('chips'); box.textContent = '';
+  FILTERS.forEach(([v, label]) => {
+    const b = el('button', 'chip' + (filter === v ? ' on' : ''), label);
+    b.onclick = () => { filter = v; renderChips(); renderList(); };
+    box.appendChild(b);
+  });
+}
+function renderList() {
+  const q = $('search').value.trim().toLowerCase();
+  const box = $('rows'); box.textContent = '';
+  const list = all.filter((k) => (!filter || stateOf(k) === filter) && (!q || k.key.toLowerCase().includes(q) || k.note.toLowerCase().includes(q)));
   $('stats').textContent = 'Hiển thị ' + list.length + ' / ' + all.length + ' key';
+  if (!list.length) { box.appendChild(el('div', 'empty', all.length ? 'Không có key nào khớp.' : 'Chưa có key nào. Hãy tạo key đầu tiên ở trên.')); return; }
+  const now = Date.now();
   for (const k of list) {
     const st = stateOf(k);
-    const tr = document.createElement('tr');
-    const td = (child) => { const c = document.createElement('td'); if (typeof child === 'string') c.textContent = child; else if (child) c.appendChild(child); tr.appendChild(c); return c; };
+    const item = el('div', 'item');
+    const head = el('div', 'head');
+    const code = el('code', '', k.key); code.title = 'Bấm để sao chép'; code.onclick = () => copy(k.key);
+    head.append(code, el('span', 'tag ' + CLS[st], LABEL[st]));
 
-    const code = document.createElement('code'); code.textContent = k.key; code.title = 'Bấm để copy';
-    code.onclick = () => { try { navigator.clipboard.writeText(k.key); } catch (e) {} };
-    td(code);
-    td(DUR[k.duration] || k.duration);
-    const tag = document.createElement('span'); tag.className = 'tag ' + CLS[st]; tag.textContent = LABEL[st]; td(tag);
-    td(k.duration === 'perm' ? 'Vĩnh viễn' : (k.bonusMs ? fdate(k.expiresAt) + ' (+' + fdur(k.bonusMs) + ' khi kích hoạt)' : fdate(k.expiresAt)));
-    td(k.devices + '/' + k.maxDevices);
-    td(k.resetCount + '/' + maxResets);
-    td(k.note);
+    const meta = el('div', 'meta');
+    const m = (label, value, wide) => { const d = el('div', wide ? 'wide' : ''); d.append(el('span', '', label), el('b', '', value)); meta.appendChild(d); };
+    m('Gói', DUR[k.duration] || k.duration);
+    if (k.duration === 'perm') m('Thời hạn', 'Vĩnh viễn');
+    else if (st === 'ok') m('Còn lại', fdur(k.expiresAt - now));
+    else if (st === 'ice') m('Thời hạn', k.expiresAt ? 'Tạm dừng, còn ' + fdur(k.expiresAt - now) : 'Tạm dừng');
+    else if (st === 'exp') m('Hết hạn lúc', fdate(k.expiresAt));
+    else m('Thời hạn', 'Tính từ lần kích hoạt đầu' + (k.bonusMs ? ' (+' + fdur(k.bonusMs) + ')' : ''));
+    m('Thiết bị', k.devices + '/' + k.maxDevices);
+    m('Lượt reset', k.resetCount + '/' + maxResets);
+    if (k.expiresAt && k.duration !== 'perm') m('Hết hạn', fdate(k.expiresAt), true);
+    if (k.note) m('Ghi chú', k.note, true);
 
-    const acts = document.createElement('div'); acts.className = 'acts';
-    const mk = (text, cls, fn) => { const b = document.createElement('button'); b.textContent = text; if (cls) b.className = cls; b.onclick = fn; acts.appendChild(b); };
-    if (k.devices > 0) mk('Reset TB', 'sec', () => act('reset', { key: k.key }));
-    mk('Số TB', 'sec', () => {
+    const acts = el('div', 'acts');
+    const mk = (text, cls, fn) => { const b = el('button', cls, text); b.onclick = fn; acts.appendChild(b); };
+    if (k.devices > 0) mk('Reset thiết bị', '', () => act('reset', { key: k.key }));
+    mk('Số thiết bị', '', () => {
       const v = prompt('Số thiết bị tối đa cho key này (1-100):', k.maxDevices);
       if (v !== null) act('setdevices', { key: k.key, maxDevices: parseInt(v, 10) });
     });
-    mk(k.frozen ? 'Rã đông' : 'Đóng băng', 'ice', () => act('freeze', { key: k.key, on: !k.frozen }));
-    mk('Bù giờ', 'sec', () => {
+    mk(k.frozen ? 'Rã đông' : 'Đóng băng', 'a-ice', () => act('freeze', { key: k.key, on: !k.frozen }));
+    if (k.duration !== 'perm') mk('Bù giờ', '', () => {
       const v = prompt('Bù thêm bao nhiêu GIỜ cho key này? (ví dụ 24 = 1 ngày)', '24');
       if (v !== null) act('extend', { key: k.key, hours: parseFloat(v) });
     });
-    if (k.status === 'banned') mk('Mở khóa', 'sec', () => act('unban', { key: k.key }));
-    else mk('Khóa', 'warn', () => act('ban', { key: k.key }));
-    mk('Xóa', 'danger', () => { if (confirm('Xóa key ' + k.key + '?')) act('delete', { key: k.key }); });
-    td(acts);
-    tbody.appendChild(tr);
+    if (k.status === 'banned') mk('Mở khóa', '', () => act('unban', { key: k.key }));
+    else mk('Khóa', 'a-warn', () => act('ban', { key: k.key }));
+    mk('Xóa', 'a-del', () => { if (confirm('Xóa key ' + k.key + '?')) act('delete', { key: k.key }); });
+
+    item.append(head, meta, acts);
+    box.appendChild(item);
   }
 }
+function render() { renderStats(); renderBanner(); renderChips(); renderList(); }
+
 async function act(name, body) {
   const d = await api('/api/admin/' + name, body);
   if (!d.ok) alert(d.message || 'Lỗi');
@@ -207,10 +315,8 @@ async function load() {
   if (!d.ok) return;
   all = d.keys; maxResets = d.maxResets; freeze = d.freeze; render();
 }
-async function enter() {
-  $('login').style.display = 'none'; $('app').style.display = 'block';
-  await load();
-}
+async function enter() { $('login').hidden = true; $('app').hidden = false; await load(); }
+
 $('btnLogin').onclick = async () => {
   token = $('pw').value; $('loginErr').textContent = '';
   try {
@@ -223,14 +329,14 @@ $('btnLogin').onclick = async () => {
 $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnLogin').click(); });
 $('btnLogout').onclick = logout;
 $('btnRefresh').onclick = load;
-$('search').oninput = render; $('filter').onchange = render;
+$('search').oninput = renderList;
 
 $('btnFreezeAll').onclick = async () => {
   if (freeze) {
     if (!confirm('Rã đông tất cả key? Hệ thống sẽ tự bù thời gian đã dừng cho từng key.')) return;
     const d = await api('/api/admin/freeze-all', { on: false });
     if (!d.ok) return alert(d.message || 'Lỗi');
-    alert('Đã rã đông. Đã bù thời gian cho ' + (d.adjusted || 0) + ' key (mỗi key +' + fdur(d.addedMs || 0) + ' tối đa).');
+    alert('Đã rã đông. Đã bù thời gian cho ' + (d.adjusted || 0) + ' key (tối đa +' + fdur(d.addedMs || 0) + ' mỗi key).');
   } else {
     if (!confirm('Đóng băng TẤT CẢ key? App sẽ báo bảo trì và thời gian key ngừng đếm.')) return;
     const d = await api('/api/admin/freeze-all', { on: true });
@@ -244,13 +350,15 @@ $('btnExtendAll').onclick = async () => {
   if (!confirm('Bù thêm ' + fdur(hours * 3600000) + ' cho tất cả key đang hoạt động?')) return;
   const d = await api('/api/admin/extend-all', { hours });
   if (!d.ok) return alert(d.message || 'Lỗi');
-  alert('Đã bù cho ' + d.adjusted + ' key.');
+  toast('Đã bù cho ' + d.adjusted + ' key');
   load();
 };
 
 $('btnCreate').onclick = async () => {
-  const out = $('out');
-  out.style.display = 'block'; out.textContent = 'Đang tạo key, chờ chút (có thể tới 1 phút nếu server mới thức dậy)...';
+  const out = $('out'), btn = $('btnCreate');
+  out.hidden = false; out.textContent = '';
+  const msg = el('div', 'outmsg', 'Đang tạo key, chờ chút (có thể tới 1 phút nếu server mới thức dậy)...');
+  out.appendChild(msg); btn.disabled = true;
   try {
     const d = await api('/api/admin/create', {
       duration: $('dur').value,
@@ -258,13 +366,17 @@ $('btnCreate').onclick = async () => {
       maxDevices: parseInt($('maxdev').value, 10) || 1,
       note: $('note').value,
     });
-    if (!d.ok) { out.textContent = 'LỖI: ' + (d.message || 'không rõ'); return; }
-    out.textContent = d.keys.join('\n');
-    try { navigator.clipboard.writeText(d.keys.join('\n')); } catch (e) {}
+    out.textContent = '';
+    if (!d.ok) { out.appendChild(el('div', 'outmsg err', 'Lỗi: ' + (d.message || 'không rõ'))); return; }
+    const ring = el('div', 'keyring'); ring.appendChild(el('div', 'keys', d.keys.join('\n')));
+    const cp = el('button', 'btn ghost block', 'Sao chép ' + (d.keys.length > 1 ? 'tất cả ' + d.keys.length + ' key' : 'key')); cp.style.marginTop = '10px';
+    cp.onclick = () => copy(d.keys.join('\n'));
+    out.append(ring, cp);
+    copy(d.keys.join('\n'));
     load();
   } catch (e) {
-    out.textContent = 'LỖI kết nối: ' + e.message;
-  }
+    out.textContent = ''; out.appendChild(el('div', 'outmsg err', 'Lỗi kết nối: ' + e.message));
+  } finally { btn.disabled = false; }
 };
 if (token) enter();
 </script>
