@@ -26,13 +26,28 @@ admin.initializeApp({
 const db = admin.database();
 
 const H = 3600 * 1000;
+const D = 24 * H;
+// Các gói thời hạn. 'perm' = vĩnh viễn (không có hạn, không tự xóa).
 const DURATIONS = {
+  '30m': H / 2,
+  '1h': H,
+  '3h': 3 * H,
   '6h': 6 * H,
-  '1d': 24 * H,
-  '3d': 72 * H,
-  '7d': 7 * 24 * H,
-  '30d': 30 * 24 * H,
+  '1d': D,
+  '3d': 3 * D,
+  '7d': 7 * D,
+  '10d': 10 * D,
+  '15d': 15 * D,
+  '30d': 30 * D,
+  '3m': 90 * D,
+  '6m': 180 * D,
+  '1y': 365 * D,
 };
+function validDuration(d) {
+  return d === 'perm' || Object.prototype.hasOwnProperty.call(DURATIONS, d);
+}
+// Key hết hạn bao lâu thì xóa hẳn (giờ). Mặc định 0 = xóa ngay khi phát hiện.
+const EXPIRED_GRACE_MS = Math.max(parseFloat(process.env.EXPIRED_DELETE_HOURS || '0'), 0) * H;
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function genKey() {
@@ -83,16 +98,6 @@ app.get('/index.html', (req, res) => res.sendFile(pageFile('index.html')));
 app.get(['/get', '/get.html'], (req, res) => res.sendFile(pageFile('get.html')));
 app.get(['/claim', '/claim.html'], (req, res) => res.sendFile(pageFile('claim.html')));
 app.get('/admin.html', (req, res) => res.sendFile(pageFile('admin.html')));
-// Trang xác minh key -> mở app (V18). Không cache, không cho nhúng iframe, không gửi referrer.
-app.get(['/open', '/open.html'], (req, res) => {
-  res.set({
-    'Cache-Control': 'no-store',
-    'X-Frame-Options': 'DENY',
-    'Referrer-Policy': 'no-referrer',
-    'X-Content-Type-Options': 'nosniff',
-  });
-  res.sendFile(pageFile('open.html'));
-});
 
 // Rate limit đơn giản theo IP
 const hits = new Map();
@@ -132,7 +137,8 @@ function publicInfo(k, now, freeze) {
     duration: k.duration,
     activated: !!k.activatedAt,
     expiresAt: k.expiresAt || null,
-    remainingMs: k.expiresAt ? Math.max(0, k.expiresAt - now) : DURATIONS[k.duration],
+    permanent: k.duration === 'perm',
+    remainingMs: k.duration === 'perm' ? null : (k.expiresAt ? Math.max(0, k.expiresAt - now) : DURATIONS[k.duration]),
     expired,
     banned: k.status === 'banned',
     frozen: !!(freeze || k.frozenAt),
@@ -145,69 +151,65 @@ function publicInfo(k, now, freeze) {
 }
 
 // ===== API cho app/tool của bạn gọi =====
-// Lõi xác minh key (dùng chung cho /api/verify cũ và /api/web/verify mới) – logic giữ nguyên như bản cũ.
-async function runVerify(key, deviceId) {
-  const now = Date.now();
-  let result = { ok: false, code: 'NOT_FOUND', message: 'Key không tồn tại' };
-  const freeze = await getFreeze();
-  await db.ref('keys/' + key).transaction((cur) => {
-    if (cur === null) { result = { ok: false, code: 'NOT_FOUND', message: 'Key không tồn tại' }; return null; }
-    if (cur.status === 'banned') { result = { ok: false, code: 'BANNED', message: 'Key đã bị khóa' }; return; }
-    if (freeze) {
-      result = { ok: false, code: 'MAINTENANCE', message: 'Hệ thống đang bảo trì, thời gian key được tạm dừng. Vui lòng quay lại sau.' };
-      return;
-    }
-    if (cur.frozenAt) {
-      result = { ok: false, code: 'FROZEN', message: 'Key đang được tạm dừng (thời gian không bị tính). Liên hệ admin.' };
-      return;
-    }
-
-    const activated = !!cur.activatedAt;
-    if (activated && now > cur.expiresAt) {
-      result = { ok: false, code: 'EXPIRED', message: 'Key đã hết hạn' };
-      return;
-    }
-    const devs = devicesOf(cur);
-    const has = devs.includes(deviceId);
-    if (!has && devs.length >= maxDev(cur)) {
-      result = {
-        ok: false,
-        code: 'DEVICE_MISMATCH',
-        message: 'Key đã đủ ' + maxDev(cur) + ' thiết bị. Vào trang reset để đổi thiết bị.',
-      };
-      return;
-    }
-
-    if (!activated) {
-      // Lần đầu kích hoạt: bắt đầu tính giờ (cộng thêm phần bù nếu có)
-      cur.activatedAt = now;
-      cur.expiresAt = now + DURATIONS[cur.duration] + (cur.bonusMs || 0);
-      cur.bonusMs = null;
-    }
-    if (!has) devs.push(deviceId);
-    cur.devices = devs;
-    cur.deviceId = null;
-    cur.lastUsedAt = now;
-    result = {
-      ok: true,
-      code: 'OK',
-      message: activated ? 'Key hợp lệ' : 'Kích hoạt thành công',
-      info: publicInfo(cur, now, null),
-    };
-    return cur;
-  });
-  return result;
-}
-
-// POST /api/verify {key, deviceId}   (API cũ – giữ nguyên để bản app cũ vẫn chạy)
+// POST /api/verify {key, deviceId}
 app.post('/api/verify', rateLimit(60, 60 * 1000), async (req, res) => {
   const key = normKey(req.body.key);
   const deviceId = req.body.deviceId;
   if (!validKeyFormat(key) || !validDevice(deviceId)) {
     return res.json({ ok: false, code: 'BAD_REQUEST', message: 'Key hoặc deviceId không hợp lệ' });
   }
+  const now = Date.now();
+  let result = { ok: false, code: 'NOT_FOUND', message: 'Key không tồn tại' };
   try {
-    res.json(await runVerify(key, deviceId));
+    const freeze = await getFreeze();
+    await db.ref('keys/' + key).transaction((cur) => {
+      if (cur === null) { result = { ok: false, code: 'NOT_FOUND', message: 'Key không tồn tại' }; return null; }
+      if (cur.status === 'banned') { result = { ok: false, code: 'BANNED', message: 'Key đã bị khóa' }; return; }
+      if (freeze) {
+        result = { ok: false, code: 'MAINTENANCE', message: 'Hệ thống đang bảo trì, thời gian key được tạm dừng. Vui lòng quay lại sau.' };
+        return;
+      }
+      if (cur.frozenAt) {
+        result = { ok: false, code: 'FROZEN', message: 'Key đang được tạm dừng (thời gian không bị tính). Liên hệ admin.' };
+        return;
+      }
+
+      const activated = !!cur.activatedAt;
+      if (activated && cur.expiresAt && now > cur.expiresAt) {
+        result = { ok: false, code: 'EXPIRED', message: 'Key đã hết hạn' };
+        // quá thời gian chờ xóa thì xóa key luôn
+        return now > cur.expiresAt + EXPIRED_GRACE_MS ? null : undefined;
+      }
+      const devs = devicesOf(cur);
+      const has = devs.includes(deviceId);
+      if (!has && devs.length >= maxDev(cur)) {
+        result = {
+          ok: false,
+          code: 'DEVICE_MISMATCH',
+          message: 'Key đã đủ ' + maxDev(cur) + ' thiết bị. Vào trang reset để đổi thiết bị.',
+        };
+        return;
+      }
+
+      if (!activated) {
+        // Lần đầu kích hoạt: bắt đầu tính giờ (cộng thêm phần bù nếu có)
+        cur.activatedAt = now;
+        cur.expiresAt = DURATIONS[cur.duration] ? now + DURATIONS[cur.duration] + (cur.bonusMs || 0) : null;
+        cur.bonusMs = null;
+      }
+      if (!has) devs.push(deviceId);
+      cur.devices = devs;
+      cur.deviceId = null;
+      cur.lastUsedAt = now;
+      result = {
+        ok: true,
+        code: 'OK',
+        message: activated ? 'Key hợp lệ' : 'Kích hoạt thành công',
+        info: publicInfo(cur, now, null),
+      };
+      return cur;
+    });
+    res.json(result);
   } catch (e) {
     console.error(e);
     res.status(500).json({ ok: false, code: 'SERVER_ERROR', message: 'Lỗi server' });
@@ -268,7 +270,7 @@ app.post('/api/admin/create', adminAuth, async (req, res) => {
   const count = Math.min(Math.max(parseInt(req.body.count || '1', 10), 1), 100);
   const maxDevices = Math.min(Math.max(parseInt(req.body.maxDevices || '1', 10) || 1, 1), 100);
   const note = String(req.body.note || '').slice(0, 100);
-  if (!DURATIONS[duration]) return res.json({ ok: false, message: 'Loại key không hợp lệ' });
+  if (!validDuration(duration)) return res.json({ ok: false, message: 'Loại key không hợp lệ' });
   try {
     const created = [];
     const updates = {};
@@ -295,6 +297,7 @@ app.post('/api/admin/create', adminAuth, async (req, res) => {
 
 app.get('/api/admin/keys', adminAuth, async (req, res) => {
   try {
+    await cleanup();
     const snap = await db.ref('keys').once('value');
     const freeze = await getFreeze();
     const now = Date.now();
@@ -390,6 +393,7 @@ adminKeyAction('extend', async (ref, body) => {
   const now = Date.now();
   await ref.transaction((cur) => {
     if (cur === null) return null;
+    if (cur.duration === 'perm') return; // key vĩnh viễn không cần bù
     if (cur.activatedAt && cur.expiresAt) cur.expiresAt = Math.max(cur.expiresAt, now) + ms;
     else cur.bonusMs = (cur.bonusMs || 0) + ms; // chưa kích hoạt: cộng khi kích hoạt
     return cur;
@@ -452,25 +456,29 @@ app.post('/api/admin/extend-all', adminAuth, async (req, res) => {
   }
 });
 
-// ===== Vượt link lấy key miễn phí (vượt 2 link liên tiếp, key 6 giờ, 1 thiết bị) =====
-// Luồng: /get (bấm Lấy key) -> link rút gọn 1 -> /claim -> link rút gọn 2 -> /claim -> server tạo key.
+// ===== Lấy key miễn phí =====
+// Các gói (mỗi key 1 thiết bị):
+//   vượt 1 link -> key 3 giờ | vượt 2 link -> key 6 giờ | vượt 4 link -> key 1 ngày
+//   không vượt  -> key test 30 phút, mỗi ngày (giờ Việt Nam) chỉ nhận 1 lần
+// Luồng vượt link: /get -> link rút gọn 1 -> /claim -> link rút gọn 2 -> ... -> /claim -> server tạo key.
 // Biến môi trường (tùy chọn):
 //   SHORTENER_API_URL  : URL API của web rút gọn, có chỗ {url}
 //   SITE_URL           : link web của bạn
-//   FREE_KEY_DURATION  : 6h | 1d | 3d | 7d | 30d (mặc định 6h)
-//   FREE_KEY_DEVICES   : số thiết bị của key vượt link (mặc định 1)
+//   FREE_KEY_DEVICES   : số thiết bị của key lấy miễn phí (mặc định 1)
 //   MIN_SECONDS        : số giây tối thiểu mỗi lần vượt link (mặc định 25)
-//   IP_COOLDOWN_HOURS  : chờ bao nhiêu giờ mới được vượt link lấy key lại (mặc định 5, 0 = không giới hạn)
 //   STRICT_IP          : 1 = bắt buộc cùng IP lúc bấm và lúc nhận key (mặc định tắt)
 const SHORTENER_API_URL = process.env.SHORTENER_API_URL || 'https://link4m.co/api-shorten/v2?api=6a41f075234afd17497b7953&url={url}';
 const SITE_URL = (process.env.SITE_URL || 'https://key-server-p865.onrender.com').replace(/\/+$/, '');
-const FREE_KEY_DURATION = DURATIONS[process.env.FREE_KEY_DURATION] ? process.env.FREE_KEY_DURATION : '6h';
 const FREE_KEY_DEVICES = Math.max(parseInt(process.env.FREE_KEY_DEVICES || '1', 10) || 1, 1);
 const MIN_SECONDS = parseInt(process.env.MIN_SECONDS || '25', 10);
-const IP_COOLDOWN_HOURS = parseFloat(process.env.IP_COOLDOWN_HOURS || '5');
 const STRICT_IP = process.env.STRICT_IP === '1';
-const SESSION_TTL = 60 * 60 * 1000;
-const GATE_STEPS = 2;
+const SESSION_TTL = 3 * H;
+const PLANS = {
+  '1': { steps: 1, duration: '3h' },
+  '2': { steps: 2, duration: '6h' },
+  '4': { steps: 4, duration: '1d' },
+};
+const TEST_DURATION = '30m';
 
 function sha(s) {
   return crypto.createHash('sha256').update(String(s) + ADMIN_PASSWORD).digest('hex').slice(0, 32);
@@ -484,6 +492,34 @@ function clientIp(req) {
 }
 function siteBase(req) {
   return SITE_URL || (req.protocol + '://' + req.get('host'));
+}
+function cidHashOf(cid) {
+  cid = String(cid || '');
+  return /^[a-f0-9]{32}$/.test(cid) ? sha('c' + cid) : null;
+}
+// Ngày hiện tại theo giờ Việt Nam (UTC+7), dạng YYYY-MM-DD
+function todayVN() {
+  return new Date(Date.now() + 7 * H).toISOString().slice(0, 10);
+}
+async function testUsedToday(ipHash, cidHash) {
+  const today = todayVN();
+  const refs = [db.ref('testcool/' + ipHash)];
+  if (cidHash) refs.push(db.ref('testcool/' + cidHash));
+  const vals = await Promise.all(refs.map((r) => r.once('value')));
+  return vals.some((v) => v.val() === today);
+}
+
+async function createFreeKey(duration, note, now) {
+  const key = genKey();
+  await db.ref('keys/' + key).set({
+    duration,
+    maxDevices: FREE_KEY_DEVICES,
+    note,
+    status: 'active',
+    createdAt: now,
+    resetCount: 0,
+  });
+  return key;
 }
 
 // Gọi API web rút gọn, trả về link rút gọn (hoặc null nếu lỗi)
@@ -507,72 +543,68 @@ async function makeShortLink(dest) {
   return link;
 }
 
-function cidHashOf(cid) {
-  cid = String(cid || '');
-  return /^[a-f0-9]{32}$/.test(cid) ? sha('c' + cid) : null;
-}
-// Thời gian (ms) còn phải chờ trước khi được vượt link lại: tính theo cả IP lẫn trình duyệt
-async function cooldownWait(ipHash, cidHash) {
-  if (IP_COOLDOWN_HOURS <= 0) return 0;
-  const refs = [db.ref('ipcool/' + ipHash)];
-  if (cidHash) refs.push(db.ref('ipcool/' + cidHash));
-  const vals = await Promise.all(refs.map((r) => r.once('value')));
-  let wait = 0;
-  for (const v of vals) {
-    const last = v.val();
-    if (last) wait = Math.max(wait, last + IP_COOLDOWN_HOURS * H - Date.now());
-  }
-  return wait;
-}
-function waitMessage(wait) {
-  const mins = Math.ceil(wait / 60000);
-  const h = Math.floor(mins / 60), m = mins % 60;
-  return 'Bạn đã nhận key rồi. Có thể vượt link lấy key mới sau ' + (h ? h + ' giờ ' : '') + m + ' phút nữa.';
-}
-
 app.get('/api/gate/info', async (req, res) => {
-  let waitMs = 0;
-  try { waitMs = await cooldownWait(sha(clientIp(req)), cidHashOf(req.query.cid)); } catch (e) { console.error(e); }
+  let testUsed = false;
+  try { testUsed = await testUsedToday(sha(clientIp(req)), cidHashOf(req.query.cid)); } catch (e) { console.error(e); }
   res.json({
     ok: true,
     configured: !!SHORTENER_API_URL,
-    duration: FREE_KEY_DURATION,
+    plans: PLANS,
+    testDuration: TEST_DURATION,
+    testUsed,
     devices: FREE_KEY_DEVICES,
-    steps: GATE_STEPS,
-    cooldownHours: IP_COOLDOWN_HOURS,
-    waitMs,
-    waitMessage: waitMs > 0 ? waitMessage(waitMs) : '',
   });
 });
 
-app.post('/api/gate/start', rateLimit(10, 60 * 1000), async (req, res) => {
+// Key test: không cần vượt link, mỗi ngày 1 lần
+app.post('/api/gate/test', rateLimit(10, 60 * 1000), async (req, res) => {
   try {
-    if (!SHORTENER_API_URL) return res.json({ ok: false, message: 'Admin chưa cài link vượt (SHORTENER_API_URL).' });
     const ipHash = sha(clientIp(req));
     const cidHash = cidHashOf(req.body.cid);
-    const wait = await cooldownWait(ipHash, cidHash);
-    if (wait > 0) return res.json({ ok: false, message: waitMessage(wait) });
+    const today = todayVN();
+    const USED = { ok: false, message: 'Hôm nay bạn đã nhận key test rồi. Quay lại vào ngày mai nhé.' };
+    if (await testUsedToday(ipHash, cidHash)) return res.json(USED);
+    // giữ chỗ trong ngày bằng transaction để 2 yêu cầu cùng lúc không lấy được 2 key
+    const tx = await db.ref('testcool/' + ipHash).transaction((cur) => (cur === today ? undefined : today));
+    if (!tx.committed) return res.json(USED);
+    if (cidHash) await db.ref('testcool/' + cidHash).set(today);
+    const key = await createFreeKey(TEST_DURATION, 'free-test', Date.now());
+    res.json({ ok: true, key, duration: TEST_DURATION });
+  } catch (e) {
+    console.error('GATE TEST ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
+
+// Bắt đầu vượt link: {plan: "1" | "2" | "4", cid}
+app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
+  try {
+    if (!SHORTENER_API_URL) return res.json({ ok: false, message: 'Admin chưa cài link vượt (SHORTENER_API_URL).' });
+    const plan = PLANS[String(req.body.plan)];
+    if (!plan) return res.json({ ok: false, message: 'Gói không hợp lệ.' });
     const token = crypto.randomBytes(16).toString('hex');
     const now = Date.now();
     await db.ref('sessions/' + token).set({
       createdAt: now,
       stage: 1,
       stageAt: now,
-      ipHash,
-      cidHash,
+      steps: plan.steps,
+      duration: plan.duration,
+      ipHash: sha(clientIp(req)),
       uaHash: sha(req.get('user-agent') || ''),
       used: false,
     });
     const link = await makeShortLink(siteBase(req) + '/claim?t=' + token);
     if (!link) return res.json({ ok: false, message: 'Không tạo được link vượt, báo admin.' });
-    res.json({ ok: true, url: link });
+    res.json({ ok: true, url: link, steps: plan.steps });
   } catch (e) {
     console.error('GATE START ERROR:', e);
     res.status(500).json({ ok: false, message: 'Lỗi server' });
   }
 });
 
-app.post('/api/gate/claim', rateLimit(20, 60 * 1000), async (req, res) => {
+// Mỗi lần vượt xong 1 link thì quay về /claim và gọi API này
+app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
   const t = String(req.body.t || '');
   const k = String(req.body.k || '');
   if (!/^[a-f0-9]{32}$/.test(t) || (k && !/^[a-f0-9]{32}$/.test(k))) {
@@ -582,79 +614,71 @@ app.post('/api/gate/claim', rateLimit(20, 60 * 1000), async (req, res) => {
   const uaHash = sha(req.get('user-agent') || '');
   const now = Date.now();
   const newKey = genKey();
-  const newT2 = crypto.randomBytes(16).toString('hex');
+  const newTk = crypto.randomBytes(16).toString('hex');
   const TOO_FAST = { ok: false, code: 'TOO_FAST', message: 'Bạn vượt link quá nhanh. Hãy làm đủ các bước trên trang vượt link rồi thử lại.' };
   let result = { ok: false, message: 'Link không tồn tại hoặc đã hết hạn.' };
-  let sessCid = null;
+  let prev = null;
   try {
     await db.ref('sessions/' + t).transaction((cur) => {
+      prev = null;
       if (cur === null) { result = { ok: false, message: 'Link không tồn tại hoặc đã hết hạn.' }; return null; }
       if (cur.uaHash !== uaHash || (STRICT_IP && cur.ipHash !== ipHash)) {
-        result = { ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm "Lấy key".' };
+        result = { ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm lấy key.' };
         return;
       }
-      if (cur.used) { result = { ok: true, key: cur.key, again: true }; return; }
-      if (now - cur.createdAt > SESSION_TTL) { result = { ok: false, message: 'Link đã hết hạn, hãy lấy lại.' }; return; }
+      if (cur.used) { result = { ok: true, key: cur.key, duration: cur.duration, again: true }; return; }
+      if (now - cur.createdAt > SESSION_TTL) { result = { ok: false, message: 'Phiên đã hết hạn, hãy lấy key lại.' }; return; }
       const stage = cur.stage || 1;
+      const steps = cur.steps || 1;
       const waited = now - (cur.stageAt || cur.createdAt);
 
-      if (stage === 1) {
-        if (waited < MIN_SECONDS * 1000) { result = TOO_FAST; return; }
-        cur.stage = 2;
-        cur.stageAt = now;
-        cur.t2 = newT2;
-        cur.link2 = null;
-        result = { ok: true, advanced: true, t2: newT2 };
-        return cur;
-      }
-
-      // stage 2: phải có đúng mã k từ link thứ hai
-      if (k !== cur.t2) {
-        if (cur.link2) result = { ok: true, next: true, url: cur.link2, step: 1, total: GATE_STEPS };
-        else result = { ok: false, message: 'Đang chuẩn bị link thứ hai, thử lại sau vài giây.' };
+      // từ link thứ 2 trở đi phải có đúng mã k của link đó
+      if (stage >= 2 && k !== cur.tk) {
+        if (cur.link) result = { ok: true, next: true, url: cur.link, step: stage - 1, total: steps };
+        else result = { ok: false, message: 'Đang chuẩn bị link tiếp theo, thử lại sau vài giây.' };
         return;
       }
       if (waited < MIN_SECONDS * 1000) { result = TOO_FAST; return; }
+
+      if (stage < steps) {
+        prev = { stage, stageAt: cur.stageAt || cur.createdAt, tk: cur.tk || null, link: cur.link || null };
+        cur.stage = stage + 1;
+        cur.stageAt = now;
+        cur.tk = newTk;
+        cur.link = null;
+        result = { ok: true, advanced: true, step: stage, total: steps };
+        return cur;
+      }
       cur.used = true;
       cur.key = newKey;
       cur.usedAt = now;
-      sessCid = cur.cidHash || null;
-      result = { ok: true, key: newKey, created: true };
+      result = { ok: true, created: true, key: newKey, duration: cur.duration, steps };
       return cur;
     });
 
-    // Vừa xong link 1: tạo link rút gọn thứ hai
+    // Xong 1 link (chưa phải link cuối): tạo link rút gọn kế tiếp
     if (result.ok && result.advanced) {
-      const link2 = await makeShortLink(siteBase(req) + '/claim?t=' + t + '&k=' + result.t2);
-      if (!link2) {
-        await db.ref('sessions/' + t).update({ stage: 1, stageAt: now, t2: null, link2: null }).catch(() => {});
-        return res.json({ ok: false, message: 'Không tạo được link thứ hai, thử lại sau.' });
+      const link = await makeShortLink(siteBase(req) + '/claim?t=' + t + '&k=' + newTk);
+      if (!link) {
+        if (prev) await db.ref('sessions/' + t).update(prev).catch(() => {});
+        return res.json({ ok: false, message: 'Không tạo được link tiếp theo, thử lại sau.' });
       }
-      await db.ref('sessions/' + t).update({ link2 });
-      return res.json({ ok: true, next: true, url: link2, step: 1, total: GATE_STEPS });
+      await db.ref('sessions/' + t).update({ link });
+      return res.json({ ok: true, next: true, url: link, step: result.step, total: result.total });
     }
 
-    // Vừa xong link 2: tạo key thật
+    // Xong link cuối: tạo key thật
     if (result.ok && result.created) {
       try {
-        await db.ref('keys/' + result.key).set({
-          duration: FREE_KEY_DURATION,
-          maxDevices: FREE_KEY_DEVICES,
-          note: 'free-gate',
-          status: 'active',
-          createdAt: now,
-          resetCount: 0,
+        await createFreeKey(result.duration, 'free-' + result.steps + 'link', now).then((realKey) => {
+          result.key = realKey;
         });
-        if (IP_COOLDOWN_HOURS > 0) {
-          await db.ref('ipcool/' + ipHash).set(now);
-          if (sessCid) await db.ref('ipcool/' + sessCid).set(now);
-        }
+        await db.ref('sessions/' + t).update({ key: result.key });
       } catch (e) {
         await db.ref('sessions/' + t).update({ used: false, key: null }).catch(() => {});
         throw e;
       }
     }
-    if (result.ok && result.key) result.duration = FREE_KEY_DURATION;
     res.json(result);
   } catch (e) {
     console.error('GATE CLAIM ERROR:', e);
@@ -662,236 +686,46 @@ app.post('/api/gate/claim', rateLimit(20, 60 * 1000), async (req, res) => {
   }
 });
 
-// =====================================================================
-// ===== XÁC THỰC WEBSITE -> APP (vé 1 lần -> phiên) – bản V18 =========
-// =====================================================================
-// Luồng: Website nhập key -> POST /api/web/verify -> server cấp VÉ (dùng 1 lần, sống ~90s, gắn deviceId)
-//        -> website mở app qua deep link muopvip://auth?ticket=... (KHÔNG chứa key)
-//        -> app POST /api/auth/exchange {ticket, deviceId} -> nhận SESSION TOKEN ngẫu nhiên có hạn
-//        -> app gọi POST /api/auth/check {session, deviceId} định kỳ.
-// Dữ liệu lưu trên Firebase (đường dẫn riêng, KHÔNG đụng keys/, sessions/ của hệ thống vượt link):
-//   authTickets/<sha256(ticket)>  = {key, deviceId, createdAt, expiresAt, used, usedAt}
-//   authSessions/<sha256(token)>  = {key, deviceId, createdAt, expiresAt, revoked, lastCheckAt}
-// Biến môi trường (tùy chọn):
-//   AUTH_TICKET_TTL_SEC     : hạn của vé, 30..120 giây (mặc định 90)
-//   AUTH_SESSION_TTL_HOURS  : hạn tối đa của phiên (mặc định 12, luôn bị chặn bởi hạn của key)
-//   WEB_ORIGIN              : nếu đặt website ở domain khác server, liệt kê origin được phép (cách nhau bằng dấu phẩy)
-const TICKET_TTL_MS = Math.min(Math.max(parseInt(process.env.AUTH_TICKET_TTL_SEC || '90', 10) || 90, 30), 120) * 1000;
-const SESSION_MAX_MS = Math.max(parseFloat(process.env.AUTH_SESSION_TTL_HOURS || '12') || 12, 0.25) * H;
-const WEB_ORIGINS = (process.env.WEB_ORIGIN || '').split(',').map((x) => x.trim().replace(/\/+$/, '')).filter(Boolean);
-
-function randHex(bytes) { return crypto.randomBytes(bytes).toString('hex'); }
-function tokenId(t) { return crypto.createHash('sha256').update(String(t)).digest('hex'); }
-const TOKEN_RE = /^[a-f0-9]{64}$/;
-
-// Kiểm tra key chỉ-đọc (không gắn thiết bị, không kích hoạt) – cùng thứ tự kiểm tra với runVerify
-function evalKeyAccess(k, deviceId, now, freeze) {
-  if (!k) return { ok: false, code: 'NOT_FOUND', message: 'Key không tồn tại' };
-  if (k.status === 'banned') return { ok: false, code: 'BANNED', message: 'Key đã bị khóa' };
-  if (freeze) return { ok: false, code: 'MAINTENANCE', message: 'Hệ thống đang bảo trì, thời gian key được tạm dừng. Vui lòng quay lại sau.' };
-  if (k.frozenAt) return { ok: false, code: 'FROZEN', message: 'Key đang được tạm dừng (thời gian không bị tính). Liên hệ admin.' };
-  if (k.activatedAt && now > k.expiresAt) return { ok: false, code: 'EXPIRED', message: 'Key đã hết hạn' };
-  if (!devicesOf(k).includes(deviceId)) {
-    return { ok: false, code: 'DEVICE_REMOVED', message: 'Thiết bị này không còn thuộc key (đã reset). Hãy xác minh lại trên website.' };
-  }
-  return { ok: true, code: 'OK' };
-}
-
-// Không cho trình duyệt/proxy cache các API xác thực
-app.use(['/api/web', '/api/auth'], (req, res, next) => {
-  res.set('Cache-Control', 'no-store');
-  next();
-});
-// CORS chỉ cho /api/web/* và chỉ khi admin cấu hình WEB_ORIGIN (website cùng domain với server thì không cần)
-app.use('/api/web', (req, res, next) => {
-  const origin = (req.get('origin') || '').replace(/\/+$/, '');
-  if (origin && WEB_ORIGINS.includes(origin)) {
-    res.set('Access-Control-Allow-Origin', origin);
-    res.set('Vary', 'Origin');
-    res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.set('Access-Control-Allow-Headers', 'Content-Type');
-  }
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
-
-// Kiểm tra key chỉ-đọc cho website mở trực tiếp (chưa biết thiết bị): KHÔNG kích hoạt, KHÔNG chiếm slot thiết bị.
-// Việc kích hoạt + gắn thiết bị + giới hạn thiết bị được thực hiện khi app đổi vé (/api/auth/exchange) bằng runVerify.
-async function peekKey(key) {
-  const now = Date.now();
-  const [snap, freeze] = await Promise.all([db.ref('keys/' + key).once('value'), getFreeze()]);
-  const k = snap.exists() ? snap.val() : null;
-  if (!k) return { ok: false, code: 'NOT_FOUND', message: 'Key không tồn tại' };
-  if (k.status === 'banned') return { ok: false, code: 'BANNED', message: 'Key đã bị khóa' };
-  if (freeze) return { ok: false, code: 'MAINTENANCE', message: 'Hệ thống đang bảo trì, thời gian key được tạm dừng. Vui lòng quay lại sau.' };
-  if (k.frozenAt) return { ok: false, code: 'FROZEN', message: 'Key đang được tạm dừng (thời gian không bị tính). Liên hệ admin.' };
-  if (k.activatedAt && now > k.expiresAt) return { ok: false, code: 'EXPIRED', message: 'Key đã hết hạn' };
-  return { ok: true, code: 'OK', message: 'Key hợp lệ', info: publicInfo(k, now, null) };
-}
-
-// A. POST /api/web/verify {key, deviceId} -> {ok, ticket, ticketTtlSec, info}
-app.post('/api/web/verify', rateLimit(20, 60 * 1000), async (req, res) => {
-  const key = normKey(req.body.key);
-  const deviceId = req.body.deviceId;
-  if (!validKeyFormat(key)) return res.json({ ok: false, code: 'BAD_KEY_FORMAT', message: 'Key sai định dạng (dạng XXXX-XXXX-XXXX-XXXX).' });
-  // Có deviceId (mở từ nút trong app): vé gắn thiết bị. Không có (mở website trực tiếp): vé "chưa gắn", app gắn khi đổi vé.
-  const hasDevice = deviceId !== undefined && deviceId !== null && deviceId !== '';
-  if (hasDevice && !validDevice(deviceId)) return res.json({ ok: false, code: 'BAD_DEVICE', message: 'Mã thiết bị không hợp lệ. Hãy mở trang này bằng nút trong app Mr.mướp VIP.' });
-  try {
-    const r = hasDevice
-      ? await runVerify(key, deviceId) // kiểm tra khóa/hạn/bảo trì/đóng băng/giới hạn thiết bị + kích hoạt như /api/verify
-      : await peekKey(key);
-    if (!r.ok) return res.json({ ok: false, code: r.code, message: r.message });
-    const ticket = randHex(32);
-    const now = Date.now();
-    const rec = { key, createdAt: now, expiresAt: now + TICKET_TTL_MS, used: false };
-    if (hasDevice) rec.deviceId = deviceId; else rec.unbound = true;
-    await db.ref('authTickets/' + tokenId(ticket)).set(rec);
-    res.json({ ok: true, code: 'OK', message: r.message, ticket, ticketTtlSec: Math.round(TICKET_TTL_MS / 1000), info: r.info });
-  } catch (e) {
-    console.error('WEB VERIFY ERROR:', e);
-    res.status(500).json({ ok: false, code: 'SERVER_ERROR', message: 'Lỗi server' });
-  }
-});
-
-// B. POST /api/auth/exchange {ticket, deviceId} -> {ok, session, expiresAt, keyExpiresAt, info}
-app.post('/api/auth/exchange', rateLimit(30, 60 * 1000), async (req, res) => {
-  const ticket = String(req.body.ticket || '');
-  const deviceId = req.body.deviceId;
-  if (!TOKEN_RE.test(ticket) || !validDevice(deviceId)) {
-    return res.json({ ok: false, code: 'BAD_REQUEST', message: 'Vé hoặc deviceId không hợp lệ' });
-  }
-  const now = Date.now();
-  let result = { ok: false, code: 'TICKET_INVALID', message: 'Vé không tồn tại' };
-  let keyName = null;
-  let unboundTicket = false;
-  try {
-    // Giao dịch nguyên tử: chỉ 1 request duy nhất đổi được vé, các request sau (hoặc song song) đều bị từ chối
-    await db.ref('authTickets/' + tokenId(ticket)).transaction((cur) => {
-      if (cur === null) { result = { ok: false, code: 'TICKET_INVALID', message: 'Vé không tồn tại' }; return null; }
-      if (cur.used) { result = { ok: false, code: 'TICKET_USED', message: 'Vé đã được sử dụng. Hãy xác minh lại trên website.' }; return; }
-      if (now > cur.expiresAt) { result = { ok: false, code: 'TICKET_EXPIRED', message: 'Vé đã hết hạn. Hãy xác minh lại trên website.' }; return; }
-      if (!cur.unbound && cur.deviceId !== deviceId) { result = { ok: false, code: 'TICKET_DEVICE_MISMATCH', message: 'Vé không thuộc thiết bị này.' }; return; }
-      cur.used = true;
-      cur.usedAt = now;
-      if (cur.unbound) cur.deviceId = deviceId; // vé mở từ website trực tiếp: gắn thiết bị của app đang đổi vé
-      keyName = cur.key;
-      unboundTicket = !!cur.unbound;
-      result = { ok: true };
-      return cur;
-    });
-    if (!result.ok) return res.json(result);
-
-    // Vé từ website mở trực tiếp: kích hoạt key + gắn thiết bị + kiểm tra giới hạn thiết bị tại đây (cùng logic /api/verify)
-    if (unboundTicket) {
-      const r = await runVerify(keyName, deviceId);
-      if (!r.ok) return res.json({ ok: false, code: r.code, message: r.message });
-    }
-
-    // Kiểm tra lại key ngay lúc đổi (key có thể vừa bị khóa/bảo trì sau khi cấp vé)
-    const [snap, freeze] = await Promise.all([db.ref('keys/' + keyName).once('value'), getFreeze()]);
-    const k = snap.exists() ? snap.val() : null;
-    const acc = evalKeyAccess(k, deviceId, now, freeze);
-    if (!acc.ok) return res.json({ ok: false, code: acc.code, message: acc.message });
-
-    const session = randHex(32);
-    const expiresAt = Math.min(now + SESSION_MAX_MS, k.expiresAt || Infinity);
-    await db.ref('authSessions/' + tokenId(session)).set({
-      key: keyName,
-      deviceId,
-      createdAt: now,
-      expiresAt,
-      revoked: false,
-      lastCheckAt: now,
-    });
-    res.json({
-      ok: true,
-      code: 'OK',
-      message: 'Xác thực thành công',
-      session,
-      expiresAt,
-      keyExpiresAt: k.expiresAt || null,
-      info: publicInfo(k, now, null),
-    });
-  } catch (e) {
-    console.error('AUTH EXCHANGE ERROR:', e);
-    res.status(500).json({ ok: false, code: 'SERVER_ERROR', message: 'Lỗi server' });
-  }
-});
-
-// C. POST /api/auth/check {session, deviceId} -> {ok, ...}
-app.post('/api/auth/check', rateLimit(120, 60 * 1000), async (req, res) => {
-  const session = String(req.body.session || '');
-  const deviceId = req.body.deviceId;
-  if (!TOKEN_RE.test(session) || !validDevice(deviceId)) {
-    return res.json({ ok: false, code: 'SESSION_INVALID', message: 'Phiên không hợp lệ' });
-  }
-  const now = Date.now();
-  try {
-    const ref = db.ref('authSessions/' + tokenId(session));
-    const snap = await ref.once('value');
-    if (!snap.exists()) return res.json({ ok: false, code: 'SESSION_INVALID', message: 'Phiên không tồn tại. Hãy xác minh lại trên website.' });
-    const s = snap.val();
-    if (s.revoked) return res.json({ ok: false, code: 'SESSION_REVOKED', message: 'Phiên đã bị thu hồi. Hãy xác minh lại trên website.' });
-    if (now > s.expiresAt) return res.json({ ok: false, code: 'SESSION_EXPIRED', message: 'Phiên đã hết hạn. Hãy xác minh lại trên website.' });
-    if (s.deviceId !== deviceId) return res.json({ ok: false, code: 'DEVICE_MISMATCH', message: 'Phiên không thuộc thiết bị này.' });
-
-    const [ksnap, freeze] = await Promise.all([db.ref('keys/' + s.key).once('value'), getFreeze()]);
-    const k = ksnap.exists() ? ksnap.val() : null;
-    const acc = evalKeyAccess(k, deviceId, now, freeze);
-    if (!acc.ok) {
-      // Key bị xóa / thiết bị bị reset -> phiên vô hiệu hẳn. Các lỗi tạm thời (bảo trì, đóng băng, khóa, hết hạn) thì phiên giữ nguyên,
-      // admin mở khóa / cộng giờ là dùng lại được ngay.
-      if (acc.code === 'NOT_FOUND' || acc.code === 'DEVICE_REMOVED') await ref.update({ revoked: true }).catch(() => {});
-      return res.json({ ok: false, code: acc.code, message: acc.message });
-    }
-    if (now - (s.lastCheckAt || 0) > 60 * 1000) await ref.update({ lastCheckAt: now }).catch(() => {});
-    res.json({
-      ok: true,
-      code: 'OK',
-      message: 'Phiên hợp lệ',
-      expiresAt: s.expiresAt,
-      keyExpiresAt: k.expiresAt || null,
-      info: publicInfo(k, now, null),
-    });
-  } catch (e) {
-    console.error('AUTH CHECK ERROR:', e);
-    res.status(500).json({ ok: false, code: 'SERVER_ERROR', message: 'Lỗi server' });
-  }
-});
-
-// D. POST /api/auth/logout {session, deviceId} -> thu hồi phiên (app gọi khi người dùng đăng xuất)
-app.post('/api/auth/logout', rateLimit(30, 60 * 1000), async (req, res) => {
-  const session = String(req.body.session || '');
-  const deviceId = req.body.deviceId;
-  if (!TOKEN_RE.test(session) || !validDevice(deviceId)) return res.json({ ok: true });
-  try {
-    const ref = db.ref('authSessions/' + tokenId(session));
-    const snap = await ref.once('value');
-    if (snap.exists() && snap.val().deviceId === deviceId) await ref.update({ revoked: true });
-    res.json({ ok: true });
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ ok: false, code: 'SERVER_ERROR', message: 'Lỗi server' });
-  }
-});
-
-// Dọn vé / phiên đã hết hạn trên Firebase (10 phút/lần, mỗi lần tối đa 500 mục mỗi loại)
-async function purgeAuth() {
-  const now = Date.now();
-  for (const [node, grace] of [['authTickets', 10 * 60 * 1000], ['authSessions', 24 * H]]) {
-    try {
-      const snap = await db.ref(node).orderByChild('expiresAt').endAt(now - grace).limitToFirst(500).once('value');
-      const upd = {};
-      snap.forEach((c) => { upd[node + '/' + c.key] = null; });
-      if (Object.keys(upd).length) await db.ref().update(upd);
-    } catch (e) {
-      console.error('PURGE ' + node + ' ERROR:', e.message);
-    }
-  }
-}
-setInterval(purgeAuth, 10 * 60 * 1000).unref();
-
 app.get('/health', (req, res) => res.send('ok'));
+
+// ===== Dọn dẹp tự động =====
+// - Xóa key đã hết hạn (không đụng tới key vĩnh viễn, key đang đóng băng, hoặc khi đang bảo trì)
+// - Xóa phiên vượt link cũ và dữ liệu giới hạn key test của các ngày trước
+let cleaning = false;
+async function cleanup() {
+  if (cleaning) return;
+  cleaning = true;
+  try {
+    const now = Date.now();
+    const updates = {};
+    let deleted = 0;
+    if (!(await getFreeze())) {
+      const snap = await db.ref('keys').once('value');
+      snap.forEach((c) => {
+        const v = c.val();
+        if (v.expiresAt && !v.frozenAt && now > v.expiresAt + EXPIRED_GRACE_MS) {
+          updates['keys/' + c.key] = null;
+          deleted++;
+        }
+      });
+    }
+    const sess = await db.ref('sessions').once('value');
+    sess.forEach((c) => {
+      const v = c.val();
+      if (!v || !v.createdAt || now - v.createdAt > 6 * H) updates['sessions/' + c.key] = null;
+    });
+    const today = todayVN();
+    const tc = await db.ref('testcool').once('value');
+    tc.forEach((c) => { if (c.val() !== today) updates['testcool/' + c.key] = null; });
+    if (Object.keys(updates).length) await db.ref().update(updates);
+    if (deleted) console.log('Đã xóa ' + deleted + ' key hết hạn');
+  } catch (e) {
+    console.error('CLEANUP ERROR:', e);
+  } finally {
+    cleaning = false;
+  }
+}
+setTimeout(cleanup, 10 * 1000).unref();
+setInterval(cleanup, 30 * 60 * 1000).unref();
 
 app.listen(PORT, () => console.log('Key server chạy ở cổng ' + PORT));

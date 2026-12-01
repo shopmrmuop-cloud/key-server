@@ -4,38 +4,90 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lấy key miễn phí</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --mut:#8b93a5; --acc:#4f8cff; --ok:#3ecf8e; --err:#ff6b6b; }
+  :root { --ink:#0e1021; --panel:#171a33; --panel2:#1e2242; --edge:#2c3160; --text:#edeefb; --mut:#9a9ec9; --violet:#7b6cff; --violet2:#9a8dff; --amber:#ffc24d; --mint:#52e0a4; --rose:#ff7a8c; --stub:108px; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px; }
-  .card { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px; }
-  h1 { font-size:20px; margin:0 0 6px; }
-  p { color:var(--mut); font-size:14px; line-height:1.55; margin:0 0 14px; }
-  ol { color:var(--mut); font-size:14px; line-height:1.7; padding-left:20px; margin:0 0 18px; }
-  b { color:var(--text); }
-  button { width:100%; padding:14px; border:0; border-radius:10px; font-size:16px; font-weight:600; cursor:pointer; color:#fff; background:var(--acc); }
-  button:disabled { opacity:.5; cursor:wait; }
-  #msg { margin-top:14px; font-size:14px; line-height:1.5; color:var(--err); }
-  a { color:var(--acc); }
+  html { color-scheme:dark; }
+  body { margin:0; min-height:100vh; background:radial-gradient(900px 420px at 50% -140px,#2b2772 0%,transparent 70%) no-repeat,var(--ink); color:var(--text); font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.55; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:440px; margin:0 auto; padding:36px 16px 44px; }
+  h1 { font-size:27px; font-weight:800; letter-spacing:-.02em; line-height:1.2; margin:0 0 8px; }
+  .lead { color:var(--mut); font-size:15px; margin:0 0 24px; }
+  a { color:var(--violet2); text-underline-offset:3px; }
+  :focus-visible { outline:2px solid var(--violet2); outline-offset:3px; border-radius:8px; }
+
+  .tickets { display:grid; gap:12px; }
+  .ticket {
+    display:grid; grid-template-columns:var(--stub) 1fr; width:100%; padding:0; border:0; border-radius:16px;
+    background:linear-gradient(135deg,var(--panel2),var(--panel)); color:inherit; font:inherit; text-align:left; cursor:pointer;
+    -webkit-mask:radial-gradient(circle 9px at var(--stub) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 9px at var(--stub) 100%,#0000 97%,#000) bottom/100% 51% no-repeat;
+    mask:radial-gradient(circle 9px at var(--stub) 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle 9px at var(--stub) 100%,#0000 97%,#000) bottom/100% 51% no-repeat;
+    transition:transform .15s,filter .15s;
+  }
+  .ticket:hover { transform:translateY(-2px); filter:brightness(1.12); }
+  .ticket:active { transform:none; }
+  .ticket:disabled { cursor:not-allowed; transform:none; filter:saturate(.25) brightness(.8); }
+  .stub { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:18px 6px; border-right:2px dashed var(--edge); }
+  .stub b { font-size:36px; line-height:1; font-weight:800; letter-spacing:-.03em; color:var(--amber); }
+  .stub span { font-size:13px; color:var(--mut); margin-top:5px; }
+  .ticket.free .stub b { color:var(--mint); }
+  .info { padding:16px 18px; display:flex; flex-direction:column; justify-content:center; gap:2px; }
+  .info strong { font-size:16px; font-weight:700; }
+  .info small { font-size:13px; color:var(--mut); }
+
+  #msg { min-height:22px; margin:16px 2px 0; font-size:14px; color:var(--rose); }
+  .result { margin-top:20px; background:linear-gradient(160deg,var(--panel2),var(--panel)); border-radius:18px; padding:22px; box-shadow:inset 0 0 0 1px var(--edge); }
+  .result[hidden] { display:none; }
+  .result p { margin:0 0 14px; font-size:14.5px; color:var(--mut); }
+  .keybox { font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:21px; font-weight:600; letter-spacing:.04em; color:var(--amber); text-align:center; padding:18px 10px; border-radius:14px; background:#0b0d1c; box-shadow:inset 0 0 0 1px var(--edge); word-break:break-all; user-select:all; }
+  .btn { display:flex; align-items:center; justify-content:center; width:100%; margin-top:12px; padding:13px 18px; border:0; border-radius:12px; font:inherit; font-weight:700; font-size:15px; cursor:pointer; color:#fff; background:var(--violet); transition:filter .15s; }
+  .btn:hover { filter:brightness(1.12); }
+  .foot { margin:26px 2px 0; font-size:14px; color:var(--mut); text-align:center; }
+  @media (max-width:360px) { :root { --stub:92px; } .stub b { font-size:30px; } }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
 </head>
 <body>
-<div class="card">
+<main class="wrap">
   <h1>Lấy key miễn phí</h1>
-  <p>Key thời hạn <b id="dur">...</b>, dùng cho <b id="devs">1</b> thiết bị (đổi máy phải reset key). Vượt <b id="steps">2</b> link liên tiếp, key sẽ tự hiện ra.</p>
-  <ol>
-    <li>Bấm nút <b>Lấy key</b> bên dưới.</li>
-    <li>Vượt link thứ nhất, trang tự quay về rồi chuyển sang link thứ hai.</li>
-    <li>Vượt xong link thứ hai, trang hiện key của bạn.</li>
-  </ol>
-  <p id="cool" style="margin:0 0 14px"></p>
-  <button id="btn">Lấy key</button>
-  <div id="msg"></div>
-  <p style="margin:16px 0 0;font-size:13px">Đã có key mà đổi máy? <a href="/">Reset thiết bị</a></p>
-</div>
+  <p class="lead">Chọn một cách để nhận key. Mỗi key dùng cho <span id="devs">1</span> thiết bị.</p>
+
+  <div class="tickets">
+    <button class="ticket free" id="tTest" data-kind="test">
+      <span class="stub"><b>30</b><span>phút</span></span>
+      <span class="info"><strong>Dùng thử</strong><small data-orig="Không cần vượt link, mỗi ngày nhận 1 lần">Không cần vượt link, mỗi ngày nhận 1 lần</small></span>
+    </button>
+    <button class="ticket" data-kind="plan" data-plan="1">
+      <span class="stub"><b>3</b><span>giờ</span></span>
+      <span class="info"><strong>Vượt 1 link</strong><small data-orig="Vượt xong là nhận key">Vượt xong là nhận key</small></span>
+    </button>
+    <button class="ticket" data-kind="plan" data-plan="2">
+      <span class="stub"><b>6</b><span>giờ</span></span>
+      <span class="info"><strong>Vượt 2 link</strong><small data-orig="Vượt lần lượt 2 link">Vượt lần lượt 2 link</small></span>
+    </button>
+    <button class="ticket" data-kind="plan" data-plan="4">
+      <span class="stub"><b>1</b><span>ngày</span></span>
+      <span class="info"><strong>Vượt 4 link</strong><small data-orig="Vượt lần lượt 4 link">Vượt lần lượt 4 link</small></span>
+    </button>
+  </div>
+
+  <div id="msg" role="status" aria-live="polite"></div>
+
+  <section class="result" id="res" hidden>
+    <p>Key dùng thử của bạn. Thời hạn <b id="resDur">30 phút</b> tính từ lần kích hoạt đầu tiên.</p>
+    <div class="keybox" id="key"></div>
+    <button class="btn" id="copy">Sao chép key</button>
+  </section>
+
+  <p class="foot">Đổi sang máy mới? <a href="/">Reset thiết bị</a></p>
+</main>
 <script>
 const $ = (id) => document.getElementById(id);
-const LABEL = { '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '30d': '30 ngày' };
+const LABEL = { '30m': '30 phút', '1h': '1 giờ', '3h': '3 giờ', '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '10d': '10 ngày', '15d': '15 ngày', '30d': '30 ngày', '3m': '3 tháng', '6m': '6 tháng', '1y': '1 năm', 'perm': 'Vĩnh viễn' };
+const tickets = Array.from(document.querySelectorAll('.ticket'));
+const locked = new Set();
 
 function getCid() {
   let c = '';
@@ -48,27 +100,62 @@ function getCid() {
 }
 const cid = getCid();
 
+function note(btn, text) { btn.querySelector('small').textContent = text || btn.querySelector('small').dataset.orig; }
+function setBusy(busy, active, text) {
+  tickets.forEach((t) => { t.disabled = busy || locked.has(t); });
+  if (active) note(active, busy ? text : '');
+}
+function showMsg(t) { $('msg').textContent = t || ''; }
+
 fetch('/api/gate/info?cid=' + cid).then((r) => r.json()).then((d) => {
-  if (d.cooldownHours) $('cool').textContent = 'Mỗi lần nhận key phải chờ ' + d.cooldownHours + ' giờ mới vượt link lấy key mới.';
-  if (d.waitMs > 0) { $('msg').textContent = d.waitMessage; $('btn').disabled = true; }
-  $('dur').textContent = LABEL[d.duration] || d.duration;
-  if (d.steps) $('steps').textContent = d.steps;
   if (d.devices) $('devs').textContent = d.devices;
-  if (!d.configured) { $('msg').textContent = 'Chức năng này chưa được bật.'; $('btn').disabled = true; }
-  if (d.waitMs > 0) { $('btn').disabled = true; }
+  if (!d.configured) {
+    tickets.filter((t) => t.dataset.kind === 'plan').forEach((t) => locked.add(t));
+    showMsg('Các gói vượt link chưa được bật.');
+  }
+  if (d.testUsed) { locked.add($('tTest')); note($('tTest'), 'Hôm nay bạn đã nhận rồi, quay lại vào ngày mai'); }
+  tickets.forEach((t) => { t.disabled = locked.has(t); });
 }).catch(() => {});
 
-$('btn').onclick = async () => {
-  $('msg').textContent = ''; $('btn').disabled = true; $('btn').textContent = 'Đang tạo link...';
-  try {
-    const r = await fetch('/api/gate/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cid }) });
-    const d = await r.json();
-    if (d.ok) { location.href = d.url; return; }
-    $('msg').textContent = d.message || 'Có lỗi, thử lại sau.';
-  } catch (e) {
-    $('msg').textContent = 'Không kết nối được server (nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại).';
-  }
-  $('btn').disabled = false; $('btn').textContent = 'Lấy key';
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+}
+const NET_ERR = 'Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại.';
+
+tickets.forEach((t) => {
+  t.onclick = async () => {
+    showMsg(''); $('res').hidden = true;
+    if (t.dataset.kind === 'test') {
+      setBusy(true, t, 'Đang tạo key...');
+      try {
+        const d = await post('/api/gate/test', { cid });
+        if (d.ok) {
+          $('key').textContent = d.key; $('resDur').textContent = LABEL[d.duration] || d.duration; $('res').hidden = false;
+          locked.add(t); note(t, 'Hôm nay bạn đã nhận rồi, quay lại vào ngày mai');
+          try { localStorage.setItem('lastKey', d.key); } catch (e) {}
+          $('res').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setBusy(false); return;
+        }
+        showMsg(d.message || 'Có lỗi, thử lại sau.');
+        if (/ngày mai/.test(d.message || '')) { locked.add(t); note(t, 'Hôm nay bạn đã nhận rồi, quay lại vào ngày mai'); }
+      } catch (e) { showMsg(NET_ERR); }
+      setBusy(false, t, '');
+      return;
+    }
+    setBusy(true, t, 'Đang tạo link vượt...');
+    try {
+      const d = await post('/api/gate/start', { plan: t.dataset.plan, cid });
+      if (d.ok) { location.href = d.url; return; }
+      showMsg(d.message || 'Có lỗi, thử lại sau.');
+    } catch (e) { showMsg(NET_ERR); }
+    setBusy(false, t, '');
+  };
+});
+
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('key').textContent); $('copy').textContent = 'Đã sao chép'; }
+  catch (e) { $('copy').textContent = 'Giữ vào key để sao chép'; }
 };
 </script>
 </body>

@@ -64,11 +64,20 @@
     <h2>Tạo key mới</h2>
     <div class="row">
       <select id="dur">
+        <option value="30m">30 phút</option>
+        <option value="1h">1 giờ</option>
+        <option value="3h">3 giờ</option>
         <option value="6h">6 giờ</option>
         <option value="1d">1 ngày</option>
         <option value="3d">3 ngày</option>
         <option value="7d">7 ngày</option>
+        <option value="10d">10 ngày</option>
+        <option value="15d">15 ngày</option>
         <option value="30d">30 ngày</option>
+        <option value="3m">3 tháng</option>
+        <option value="6m">6 tháng</option>
+        <option value="1y">1 năm</option>
+        <option value="perm">Vĩnh viễn</option>
       </select>
       <input type="number" id="count" value="1" min="1" max="100" style="width:80px" title="Số lượng key">
       <input type="number" id="maxdev" value="1" min="1" max="100" style="width:80px" title="Số thiết bị mỗi key">
@@ -104,7 +113,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const DUR = { '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '30d': '30 ngày' };
+const DUR = { '30m': '30 phút', '1h': '1 giờ', '3h': '3 giờ', '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '10d': '10 ngày', '15d': '15 ngày', '30d': '30 ngày', '3m': '3 tháng', '6m': '6 tháng', '1y': '1 năm', 'perm': 'Vĩnh viễn' };
 let token = '';
 try { token = sessionStorage.getItem('adm') || ''; } catch (e) {}
 let all = [], maxResets = 3, freeze = null;
@@ -164,7 +173,7 @@ function render() {
     td(code);
     td(DUR[k.duration] || k.duration);
     const tag = document.createElement('span'); tag.className = 'tag ' + CLS[st]; tag.textContent = LABEL[st]; td(tag);
-    td(k.bonusMs ? fdate(k.expiresAt) + ' (+' + fdur(k.bonusMs) + ' khi kích hoạt)' : fdate(k.expiresAt));
+    td(k.duration === 'perm' ? 'Vĩnh viễn' : (k.bonusMs ? fdate(k.expiresAt) + ' (+' + fdur(k.bonusMs) + ' khi kích hoạt)' : fdate(k.expiresAt)));
     td(k.devices + '/' + k.maxDevices);
     td(k.resetCount + '/' + maxResets);
     td(k.note);
