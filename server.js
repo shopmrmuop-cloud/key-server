@@ -98,6 +98,7 @@ app.get('/', (req, res) => res.sendFile(pageFile('index.html')));
 app.get('/index.html', (req, res) => res.sendFile(pageFile('index.html')));
 app.get(['/get', '/get.html'], (req, res) => res.sendFile(pageFile('get.html')));
 app.get(['/claim', '/claim.html'], (req, res) => res.sendFile(pageFile('claim.html')));
+app.get(['/get5', '/get5.html'], (req, res) => res.sendFile(pageFile('get5.html')));
 app.get('/admin.html', (req, res) => res.sendFile(pageFile('admin.html')));
 
 // Rate limit đơn giản theo IP
