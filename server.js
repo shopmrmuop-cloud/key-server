@@ -29,6 +29,7 @@ const H = 3600 * 1000;
 const D = 24 * H;
 // Các gói thời hạn. 'perm' = vĩnh viễn (không có hạn, không tự xóa).
 const DURATIONS = {
+  '5m': 5 * 60 * 1000,
   '30m': H / 2,
   '1h': H,
   '3h': 3 * H,
@@ -476,6 +477,7 @@ const PLANS = {
   '1': { steps: 1, duration: '3h' },
   '2': { steps: 2, duration: '6h' },
   '4': { steps: 4, duration: '1d' },
+  'k5': { steps: 4, duration: '5m' },
 };
 
 function sha(s) {
@@ -525,6 +527,13 @@ async function makeShortLink(dest) {
   return link;
 }
 
+app.use('/api/gate', (req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+});
 app.get('/api/gate/info', (req, res) => {
   res.json({
     ok: true,

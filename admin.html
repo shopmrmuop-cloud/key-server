@@ -136,6 +136,7 @@
       <div class="full">
         <label for="dur">Thời hạn</label>
         <select id="dur">
+          <option value="5m">5 phút</option>
           <option value="30m">30 phút</option>
           <option value="1h">1 giờ</option>
           <option value="3h">3 giờ</option>
@@ -189,7 +190,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const DUR = { '30m': '30 phút', '1h': '1 giờ', '3h': '3 giờ', '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '10d': '10 ngày', '15d': '15 ngày', '30d': '30 ngày', '3m': '3 tháng', '6m': '6 tháng', '1y': '1 năm', 'perm': 'Vĩnh viễn' };
+const DUR = { '5m': '5 phút', '30m': '30 phút', '1h': '1 giờ', '3h': '3 giờ', '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '10d': '10 ngày', '15d': '15 ngày', '30d': '30 ngày', '3m': '3 tháng', '6m': '6 tháng', '1y': '1 năm', 'perm': 'Vĩnh viễn' };
 const LABEL = { ok: 'Hoạt động', wait: 'Chưa dùng', exp: 'Hết hạn', ban: 'Khóa', ice: 'Đóng băng' };
 const CLS = { ok: 't-ok', wait: 't-wait', exp: 't-exp', ban: 't-ban', ice: 't-ice' };
 const FILTERS = [['', 'Tất cả'], ['ok', 'Hoạt động'], ['wait', 'Chưa dùng'], ['ice', 'Đóng băng'], ['exp', 'Hết hạn'], ['ban', 'Bị khóa']];

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07050f">
+<title>Nhận key 5 phút</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#07050f; --glass:rgba(255,255,255,.07); --line:rgba(255,255,255,.14); --text:#f6f3ff; --mut:#b4acd6; --v:#8b5cf6; --p:#ec4899; --c:#22d3ee; --a:#fbbf24; --rose:#fb7185; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { color-scheme:dark; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.55; -webkit-font-smoothing:antialiased; overflow-x:hidden; }
+  .bg { position:fixed; inset:0; z-index:-1; overflow:hidden; }
+  .bg i { position:absolute; border-radius:50%; filter:blur(90px); animation:drift 22s ease-in-out infinite alternate; }
+  .bg i:nth-child(1) { width:380px; height:380px; background:var(--v); top:-150px; left:-130px; opacity:.55; }
+  .bg i:nth-child(2) { width:340px; height:340px; background:var(--p); top:340px; right:-180px; opacity:.34; animation-delay:-8s; }
+  .bg i:nth-child(3) { width:340px; height:340px; background:var(--c); bottom:-170px; left:-90px; opacity:.26; animation-delay:-15s; }
+  @keyframes drift { to { transform:translate(30px,40px) scale(1.12); } }
+
+  .wrap { max-width:440px; margin:0 auto; padding:44px 16px 44px; text-align:center; }
+
+  /* vòng đồng hồ: điểm nhấn chính của trang */
+  .dial { position:relative; width:176px; height:176px; margin:0 auto 26px; display:grid; place-items:center; }
+  .dial::before { content:""; position:absolute; inset:0; border-radius:50%; background:conic-gradient(from 0deg,var(--c),var(--v),var(--p),var(--a),var(--c)); animation:spin 9s linear infinite; filter:drop-shadow(0 0 22px rgba(236,72,153,.5)); }
+  .dial::after { content:""; position:absolute; inset:7px; border-radius:50%; background:#0b0818; box-shadow:inset 0 0 40px rgba(139,92,246,.25); }
+  .dial div { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; }
+  .dial b { font-size:84px; line-height:.95; font-weight:900; letter-spacing:-.05em; background:linear-gradient(160deg,#fff 20%,#c4b5fd 60%,#f9a8d4); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .dial span { margin-top:4px; font-size:15px; font-weight:700; color:var(--mut); letter-spacing:.04em; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  h1 { font-size:30px; font-weight:800; letter-spacing:-.02em; line-height:1.2; margin:0 0 8px; }
+  .lead { color:var(--mut); font-size:15.5px; margin:0 auto; max-width:340px; }
+  a { color:#c4b5fd; text-underline-offset:3px; }
+  :focus-visible { outline:2px solid #c4b5fd; outline-offset:3px; border-radius:14px; }
+
+  .card { margin-top:28px; padding:22px 20px; border-radius:26px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); text-align:left; }
+  .bars { display:flex; gap:6px; margin-bottom:18px; }
+  .bars i { flex:1; height:7px; border-radius:99px; background:linear-gradient(90deg,var(--v),var(--p)); box-shadow:0 0 14px -2px var(--p); }
+  .flow { list-style:none; margin:0; padding:0; counter-reset:s; }
+  .flow li { position:relative; padding:0 0 16px 46px; counter-increment:s; font-size:14.5px; color:var(--mut); }
+  .flow li:last-child { padding-bottom:0; }
+  .flow li::before { content:counter(s); position:absolute; left:0; top:0; width:32px; height:32px; border-radius:11px; display:grid; place-items:center; font-weight:800; font-size:14px; color:#fff; background:linear-gradient(140deg,var(--v),var(--p)); box-shadow:0 8px 18px -8px var(--p); }
+  .flow li:not(:last-child)::after { content:""; position:absolute; left:15px; top:36px; bottom:4px; width:2px; border-radius:2px; background:rgba(255,255,255,.12); }
+  .flow strong { display:block; color:var(--text); font-size:15.5px; font-weight:700; line-height:1.3; margin-bottom:1px; }
+
+  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; margin-top:20px; padding:18px 20px; border:0; border-radius:20px; font:inherit; font-size:17px; font-weight:800; color:#fff; cursor:pointer; background:linear-gradient(120deg,var(--v),var(--p) 60%,#f97316); box-shadow:0 18px 38px -14px var(--p),inset 0 1px 0 rgba(255,255,255,.35); transition:transform .15s,filter .15s; }
+  .btn:hover { filter:brightness(1.1); transform:translateY(-2px); }
+  .btn:active { transform:scale(.985); }
+  .btn:disabled { opacity:.6; cursor:wait; transform:none; }
+  .btn svg { width:20px; height:20px; fill:none; stroke:#fff; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; }
+  .btn.load svg { display:none; }
+  .btn.load::before { content:""; width:18px; height:18px; border-radius:50%; border:3px solid rgba(255,255,255,.35); border-top-color:#fff; animation:spin .8s linear infinite; }
+
+  #msg { min-height:22px; margin:14px 4px 0; font-size:14px; color:var(--rose); }
+  .foot { margin:14px 0 0; font-size:13.5px; color:var(--mut); }
+  @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<main class="wrap">
+  <div class="dial" aria-hidden="true"><div><b>5</b><span>PHÚT</span></div></div>
+  <h1>Nhận key 5 phút</h1>
+  <p class="lead">Vượt 4 link liên tiếp, key sẽ tự hiện ra ở cuối.</p>
+
+  <section class="card">
+    <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <ol class="flow">
+      <li><strong>Bấm bắt đầu</strong>Hệ thống tạo link vượt đầu tiên cho bạn.</li>
+      <li><strong>Vượt lần lượt 4 link</strong>Xong link nào sẽ tự chuyển sang link kế tiếp.</li>
+      <li><strong>Nhận key</strong>Key hiện ở trang cuối, bấm một lần để sao chép.</li>
+    </ol>
+    <button class="btn" id="go"><span id="goText">Bắt đầu vượt link</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+    <div id="msg" role="status" aria-live="polite"></div>
+  </section>
+  <p class="foot">Mỗi key dùng cho 1 thiết bị.</p>
+</main>
+<script>
+// Đổi thành địa chỉ server key của bạn (không có dấu / ở cuối).
+// Nếu đặt trang này ngay trên server key thì để trống: const API = '';
+const API = 'https://key-server-p865.onrender.com';
+const PLAN = 'k5';
+const $ = (id) => document.getElementById(id);
+const btn = $('go');
+
+function showMsg(t) { $('msg').textContent = t || ''; }
+function busy(b, text) {
+  btn.disabled = b; btn.classList.toggle('load', b);
+  $('goText').textContent = text || 'Bắt đầu vượt link';
+}
+
+fetch(API + '/api/gate/info').then((r) => r.json()).then((d) => {
+  if (!d.configured) { btn.disabled = true; showMsg('Chức năng lấy key chưa được bật.'); }
+}).catch(() => {});
+
+btn.onclick = async () => {
+  showMsg(''); busy(true, 'Đang tạo link vượt...');
+  try {
+    const r = await fetch(API + '/api/gate/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan: PLAN }) });
+    const d = await r.json();
+    if (d.ok && d.url) { location.href = d.url; return; }
+    showMsg(d.message || 'Có lỗi, thử lại sau.');
+  } catch (e) {
+    showMsg('Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại.');
+  }
+  busy(false);
+};
+</script>
+</body>
+</html>
