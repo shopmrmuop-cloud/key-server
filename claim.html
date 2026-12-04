@@ -47,6 +47,13 @@
   .btn { display:flex; align-items:center; justify-content:center; width:100%; margin-top:14px; padding:14px 18px; border:0; border-radius:16px; font:inherit; font-weight:700; font-size:15.5px; cursor:pointer; color:#fff; text-decoration:none; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:0 14px 30px -12px var(--p),inset 0 1px 0 rgba(255,255,255,.3); transition:transform .15s,filter .15s; }
   .btn:hover { filter:brightness(1.1); transform:translateY(-1px); }
   .btn.ghost { background:var(--glass2); box-shadow:inset 0 0 0 1px var(--line); }
+  .pick { display:grid; gap:10px; }
+  .pick button { display:flex; align-items:center; gap:12px; width:100%; padding:14px 16px; border:0; border-radius:18px; font:inherit; font-weight:700; font-size:16px; color:#fff; cursor:pointer; text-align:left; background:var(--glass2); box-shadow:inset 0 0 0 1px var(--line); transition:transform .15s,background .15s; }
+  .pick button:hover { background:rgba(255,255,255,.18); transform:translateY(-1px); }
+  .pick button:disabled { opacity:.55; cursor:wait; transform:none; }
+  .pick i { flex:none; width:36px; height:36px; border-radius:12px; display:grid; place-items:center; font-style:normal; font-weight:800; font-size:16px; background:linear-gradient(140deg,var(--c),var(--v)); }
+  .pick button[data-p="gtraffic"] i { background:linear-gradient(140deg,var(--amber),var(--p)); }
+  .pick small { display:block; font-weight:500; font-size:12.5px; color:var(--mut); }
   .note { margin:18px 0 0; font-size:13.5px; color:var(--mut); }
   .err { color:var(--rose); font-size:15px; margin:0 0 4px; }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } .ok svg { stroke-dashoffset:0; } }
@@ -66,6 +73,14 @@
       <div class="keyring"><div class="keybox" id="key"></div></div>
       <button class="btn" id="copy">Sao chép key</button>
       <p class="note">Dán key này vào app để kích hoạt. Key dùng cho 1 thiết bị, đổi máy thì <a href="/">reset key</a>.</p>
+    </div>
+
+    <div id="pickBox" hidden>
+      <div class="pick">
+        <button data-p="link4m"><i>L</i><span>Vượt bằng Link4m<small>Chọn nếu web này vào được</small></span></button>
+        <button data-p="gtraffic"><i>G</i><span>Vượt bằng Gtraffic<small>Chọn nếu Link4m bị lỗi hoặc chậm</small></span></button>
+      </div>
+      <p class="err" id="pickErr" style="margin-top:14px"></p>
     </div>
 
     <div id="errBox" hidden>
@@ -101,12 +116,21 @@ function showErr(msg, canRetry) {
 }
 
 async function claim() {
-  $('errBox').hidden = true; $('spin').hidden = false; $('sub').hidden = false;
+  $('errBox').hidden = true; $('pickBox').hidden = true; $('spin').hidden = false; $('sub').hidden = false;
   $('title').textContent = 'Đang xác nhận lượt vượt link';
   try {
     const r = await fetch('/api/gate/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, k }) });
     const d = await r.json();
     if (!d.ok) return showErr(d.message || 'Có lỗi xảy ra.', d.code === 'TOO_FAST');
+    if (d.choose) {
+      drawSteps(d.step, d.total);
+      $('title').textContent = 'Xong link ' + d.step + '/' + d.total;
+      $('sub').textContent = 'Chọn web để vượt link ' + (d.step + 1) + '/' + d.total + '.';
+      $('spin').hidden = true;
+      $('pickErr').textContent = '';
+      $('pickBox').hidden = false;
+      return;
+    }
     if (d.next) {
       drawSteps(d.step, d.total);
       $('title').textContent = 'Xong link ' + d.step + '/' + d.total;
@@ -127,6 +151,20 @@ async function claim() {
   }
 }
 
+document.querySelectorAll('.pick button').forEach((b) => {
+  b.onclick = async () => {
+    const all = document.querySelectorAll('.pick button');
+    all.forEach((x) => { x.disabled = true; });
+    $('pickErr').textContent = '';
+    try {
+      const r = await fetch('/api/gate/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ t, provider: b.dataset.p }) });
+      const d = await r.json();
+      if (d.ok && d.url) { location.href = d.url; return; }
+      $('pickErr').textContent = d.message || 'Có lỗi, thử lại.';
+    } catch (e) { $('pickErr').textContent = 'Không kết nối được server, thử lại.'; }
+    all.forEach((x) => { x.disabled = false; });
+  };
+});
 $('retry').onclick = claim;
 $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('key').textContent); $('copy').textContent = 'Đã sao chép'; }

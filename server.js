@@ -508,24 +508,38 @@ async function createFreeKey(duration, note, now) {
 }
 
 // Gọi API web rút gọn, trả về link rút gọn (hoặc null nếu lỗi)
-async function makeShortLink(dest) {
-  const apiUrl = SHORTENER_API_URL.replace('{url}', encodeURIComponent(dest));
-  const r = await fetch(apiUrl);
-  const text = await r.text();
-  let link = null;
+const GTRAFFIC_API_URL = process.env.GTRAFFIC_API_URL || 'https://manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=5a7ad6cc7a5d458c9a0140ceeba45f60&url={url}';
+
+async function shortenWith(tpl, dest) {
   try {
-    const j = JSON.parse(text);
-    link = j.shortenedUrl || j.shortened_url || j.short_url || j.shortUrl || j.url ||
-      (j.data && (j.data.url || j.data.shortenedUrl || j.data.shortened_url)) || null;
-    if (j.status && String(j.status).toLowerCase() === 'error') link = null;
+    const r = await fetch(tpl.replace('{url}', encodeURIComponent(dest)));
+    const text = await r.text();
+    let link = null;
+    try {
+      const j = JSON.parse(text);
+      link = j.shortenedUrl || j.shortened_url || j.short_url || j.shortUrl || j.link || j.url ||
+        (j.data && (typeof j.data === 'string' ? j.data : (j.data.url || j.data.link || j.data.shortenedUrl || j.data.shortened_url || j.data.short_url))) || null;
+      if (j.status && ['error', 'fail', 'failed'].includes(String(j.status).toLowerCase())) link = null;
+    } catch (e) {
+      if (/^https?:\/\//i.test(text.trim())) link = text.trim();
+    }
+    if (!link || !/^https?:\/\//i.test(link)) {
+      console.error('SHORTENER RESPONSE:', tpl.split('?')[0], r.status, text.slice(0, 300));
+      return null;
+    }
+    return link;
   } catch (e) {
-    if (/^https?:\/\//i.test(text.trim())) link = text.trim();
-  }
-  if (!link || !/^https?:\/\//i.test(link)) {
-    console.error('SHORTENER RESPONSE:', r.status, text.slice(0, 300));
+    console.error('SHORTENER ERROR:', tpl.split('?')[0], e.message);
     return null;
   }
-  return link;
+}
+
+const PROVIDERS = { link4m: SHORTENER_API_URL, gtraffic: GTRAFFIC_API_URL };
+const PROVIDER_NAMES = { link4m: 'Link4m', gtraffic: 'Gtraffic' };
+function pickProvider(p) { p = String(p || 'link4m').toLowerCase(); return PROVIDERS[p] ? p : null; }
+// Người dùng tự chọn web rút gọn cho từng link
+async function makeShortLink(dest, provider) {
+  return shortenWith(PROVIDERS[provider || 'link4m'], dest);
 }
 
 app.use('/api/gate', (req, res, next) => {
@@ -550,6 +564,8 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
     if (!SHORTENER_API_URL) return res.json({ ok: false, message: 'Admin chưa cài link vượt (SHORTENER_API_URL).' });
     const plan = PLANS[String(req.body.plan)];
     if (!plan) return res.json({ ok: false, message: 'Gói không hợp lệ.' });
+    const provider = pickProvider(req.body.provider);
+    if (!provider) return res.json({ ok: false, message: 'Web vượt link không hợp lệ.' });
     const token = crypto.randomBytes(16).toString('hex');
     const now = Date.now();
     await db.ref('sessions/' + token).set({
@@ -562,8 +578,8 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
       uaHash: sha(req.get('user-agent') || ''),
       used: false,
     });
-    const link = await makeShortLink(siteBase(req) + '/claim?t=' + token);
-    if (!link) return res.json({ ok: false, message: 'Không tạo được link vượt, báo admin.' });
+    const link = await makeShortLink(siteBase(req) + '/claim?t=' + token, provider);
+    if (!link) return res.json({ ok: false, message: PROVIDER_NAMES[provider] + ' đang lỗi, hãy chọn web vượt link khác.' });
     res.json({ ok: true, url: link, steps: plan.steps });
   } catch (e) {
     console.error('GATE START ERROR:', e);
@@ -572,6 +588,29 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
 });
 
 // Mỗi lần vượt xong 1 link thì quay về /claim và gọi API này
+// Người dùng chọn web vượt cho link kế tiếp (từ link thứ 2 trở đi)
+app.post('/api/gate/link', rateLimit(30, 60 * 1000), async (req, res) => {
+  try {
+    const t = String(req.body.t || '');
+    if (!/^[a-f0-9]{32}$/.test(t)) return res.json({ ok: false, message: 'Link không hợp lệ.' });
+    const provider = pickProvider(req.body.provider);
+    if (!provider) return res.json({ ok: false, message: 'Web vượt link không hợp lệ.' });
+    const snap = await db.ref('sessions/' + t).once('value');
+    const cur = snap.val();
+    if (!cur) return res.json({ ok: false, message: 'Link không tồn tại hoặc đã hết hạn.' });
+    if (cur.uaHash !== sha(req.get('user-agent') || '')) return res.json({ ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm lấy key.' });
+    if (cur.used) return res.json({ ok: true, key: cur.key, duration: cur.duration, again: true });
+    if (Date.now() - cur.createdAt > SESSION_TTL) return res.json({ ok: false, message: 'Phiên đã hết hạn, hãy lấy key lại.' });
+    if ((cur.stage || 1) < 2 || !cur.tk) return res.json({ ok: false, message: 'Chưa tới lượt chọn link.' });
+    const link = await makeShortLink(siteBase(req) + '/claim?t=' + t + '&k=' + cur.tk, provider);
+    if (!link) return res.json({ ok: false, message: PROVIDER_NAMES[provider] + ' đang lỗi, hãy chọn web vượt link khác.' });
+    await db.ref('sessions/' + t).update({ link });
+    res.json({ ok: true, url: link, step: cur.stage - 1, total: cur.steps });
+  } catch (e) {
+    console.error('GATE LINK ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
 app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
   const t = String(req.body.t || '');
   const k = String(req.body.k || '');
@@ -602,8 +641,7 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
 
       // từ link thứ 2 trở đi phải có đúng mã k của link đó
       if (stage >= 2 && k !== cur.tk) {
-        if (cur.link) result = { ok: true, next: true, url: cur.link, step: stage - 1, total: steps };
-        else result = { ok: false, message: 'Đang chuẩn bị link tiếp theo, thử lại sau vài giây.' };
+        result = { ok: true, choose: true, step: stage - 1, total: steps };
         return;
       }
       if (waited < MIN_SECONDS * 1000) { result = TOO_FAST; return; }
@@ -624,15 +662,9 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
       return cur;
     });
 
-    // Xong 1 link (chưa phải link cuối): tạo link rút gọn kế tiếp
+    // Xong 1 link (chưa phải link cuối): để người dùng chọn web vượt cho link kế tiếp
     if (result.ok && result.advanced) {
-      const link = await makeShortLink(siteBase(req) + '/claim?t=' + t + '&k=' + newTk);
-      if (!link) {
-        if (prev) await db.ref('sessions/' + t).update(prev).catch(() => {});
-        return res.json({ ok: false, message: 'Không tạo được link tiếp theo, thử lại sau.' });
-      }
-      await db.ref('sessions/' + t).update({ link });
-      return res.json({ ok: true, next: true, url: link, step: result.step, total: result.total });
+      return res.json({ ok: true, choose: true, step: result.step, total: result.total });
     }
 
     // Xong link cuối: tạo key thật
