@@ -202,6 +202,7 @@
     <div class="form">
       <div class="full"><label for="sName">Tên loại key</label><input id="sName" maxlength="60" placeholder="Ví dụ: Key VIP 7 ngày" autocomplete="off"></div>
       <div class="full"><label for="sDesc">Mô tả</label><textarea id="sDesc" maxlength="300" rows="3" placeholder="Key này dùng được gì, bao lâu..."></textarea></div>
+      <div class="full"><label for="sDl">Link tải (không bắt buộc)</label><input id="sDl" type="url" inputmode="url" placeholder="https://..." autocomplete="off"></div>
       <div class="full">
         <label>Ảnh</label>
         <div class="imgpick">
@@ -480,14 +481,14 @@ $('sFile').onchange = async () => {
 };
 $('sClear').onclick = () => { sImage = ''; setPrev(); };
 function resetForm() {
-  editId = ''; sImage = ''; $('sName').value = ''; $('sDesc').value = ''; $('sSteps').value = '4';
+  editId = ''; sImage = ''; $('sName').value = ''; $('sDesc').value = ''; $('sDl').value = ''; $('sSteps').value = '4';
   $('btnSave').textContent = 'Tạo loại key'; $('btnCancel').hidden = true; setPrev();
 }
 $('btnCancel').onclick = resetForm;
 $('btnSave').onclick = async () => {
   const btn = $('btnSave'); btn.disabled = true;
   try {
-    const d = await api('/api/admin/stock/save', { id: editId, name: $('sName').value, desc: $('sDesc').value, steps: parseInt($('sSteps').value, 10), image: sImage });
+    const d = await api('/api/admin/stock/save', { id: editId, name: $('sName').value, desc: $('sDesc').value, dl: $('sDl').value, steps: parseInt($('sSteps').value, 10), image: sImage });
     if (!d.ok) return alert(d.message || 'Lỗi');
     toast(editId ? 'Đã lưu thay đổi' : 'Đã tạo loại key');
     if (!editId) openPanel[d.id] = 'import';
@@ -506,6 +507,7 @@ function renderStock() {
     head.append(th, tx);
     card.appendChild(head);
     if (it.desc) card.appendChild(el('p', 'sdesc', it.desc));
+    if (it.dl) card.appendChild(el('p', 'sdesc', 'Link tải: ' + it.dl));
 
     const acts = el('div', 'acts'); acts.style.marginTop = '12px';
     const mk = (text, cls, fn) => { const b = el('button', cls, text); b.onclick = fn; acts.appendChild(b); };
@@ -513,7 +515,7 @@ function renderStock() {
     mk('Nhập kho', 'a-ice', () => toggle('import'));
     mk('Xem kho (' + it.count + ')', '', () => toggle('view'));
     mk('Sửa', '', () => {
-      editId = it.id; sImage = it.image || ''; $('sName').value = it.name; $('sDesc').value = it.desc; $('sSteps').value = String(it.steps);
+      editId = it.id; sImage = it.image || ''; $('sName').value = it.name; $('sDesc').value = it.desc; $('sDl').value = it.dl || ''; $('sSteps').value = String(it.steps);
       $('btnSave').textContent = 'Lưu thay đổi'; $('btnCancel').hidden = false; setPrev();
       $('kho').scrollIntoView({ behavior: 'smooth' }); $('sName').focus();
     });

@@ -651,7 +651,7 @@ const MAX_STOCK_STEPS = 6;
 const validStockId = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(id);
 const stockCount = (v) => Object.keys((v && v.keys) || {}).length;
 function stockPublic(id, v) {
-  return { id, name: v.name || '', desc: v.desc || '', image: v.image || '', steps: v.steps || 1, count: stockCount(v), createdAt: v.createdAt || 0 };
+  return { id, name: v.name || '', desc: v.desc || '', dl: v.dl || '', image: v.image || '', steps: v.steps || 1, count: stockCount(v), createdAt: v.createdAt || 0 };
 }
 async function popStockKey(id) {
   let picked = null;
@@ -680,6 +680,14 @@ app.get('/api/gate/stock', async (req, res) => {
   }
 });
 
+function cleanLink(u) {
+  u = String(u || '').trim();
+  if (!u) return '';
+  return /^https?:\/\/[^\s"'<>]{4,500}$/.test(u) ? u : null;
+}
+async function getStockDl(id) {
+  try { return (await db.ref('stock/' + id + '/dl').once('value')).val() || ''; } catch (e) { return ''; }
+}
 function cleanImage(img) {
   img = String(img || '');
   if (!img) return '';
@@ -707,16 +715,18 @@ app.post('/api/admin/stock/save', adminAuth, async (req, res) => {
     const desc = String(req.body.desc || '').trim().slice(0, 300);
     const steps = parseInt(req.body.steps, 10);
     const image = cleanImage(req.body.image);
+    const dl = cleanLink(req.body.dl);
     if (!name) return res.json({ ok: false, message: 'Nhập tên loại key' });
     if (!(steps >= 1 && steps <= MAX_STOCK_STEPS)) return res.json({ ok: false, message: 'Số link vượt từ 1 đến ' + MAX_STOCK_STEPS });
     if (image === null) return res.json({ ok: false, message: 'Ảnh không hợp lệ (dùng ảnh tải lên hoặc link https)' });
+    if (dl === null) return res.json({ ok: false, message: 'Link tải phải bắt đầu bằng http:// hoặc https://' });
     let id = String(req.body.id || '');
     if (id) {
       if (!validStockId(id) || !(await db.ref('stock/' + id).once('value')).exists()) return res.json({ ok: false, message: 'Không tìm thấy loại key' });
-      await db.ref('stock/' + id).update({ name, desc, steps, image });
+      await db.ref('stock/' + id).update({ name, desc, steps, image, dl });
     } else {
       id = 's' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
-      await db.ref('stock/' + id).set({ name, desc, steps, image, createdAt: Date.now() });
+      await db.ref('stock/' + id).set({ name, desc, steps, image, dl, createdAt: Date.now() });
     }
     res.json({ ok: true, id });
   } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
@@ -833,7 +843,7 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
         result = { ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm lấy key.', strike: 1, why: 'ua' };
         return;
       }
-      if (cur.used) { result = { ok: true, key: cur.key, duration: cur.duration, product: cur.stockName || null, again: true }; return; }
+      if (cur.used) { result = { ok: true, key: cur.key, duration: cur.duration, product: cur.stockName || null, stockId: cur.stockId || null, again: true }; return; }
       if (now - cur.createdAt > SESSION_TTL) { result = { ok: false, message: 'Phiên đã hết hạn, hãy lấy key lại.' }; return; }
       const stage = cur.stage || 1;
       const steps = cur.steps || 1;
@@ -872,6 +882,12 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
       return res.json(result);
     }
 
+    if (result.ok && result.again && result.stockId) {
+      result.dl = await getStockDl(result.stockId);
+      delete result.stockId;
+      return res.json(result);
+    }
+
     // Xong 1 link (chưa phải link cuối): để người dùng chọn web vượt cho link kế tiếp
     if (result.ok && result.advanced) {
       return res.json({ ok: true, choose: true, step: result.step, total: result.total });
@@ -887,6 +903,7 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
           return res.json({ ok: false, message: 'Kho đã hết key, vui lòng quay lại sau.' });
         }
         result.key = picked;
+        result.dl = await getStockDl(result.stockId);
         await db.ref('sessions/' + t).update({ key: picked });
       } catch (e) {
         await db.ref('sessions/' + t).update({ used: false, key: null }).catch(() => {});

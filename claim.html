@@ -72,6 +72,7 @@
     <div id="okBox" hidden>
       <div class="keyring"><div class="keybox" id="key"></div></div>
       <button class="btn" id="copy">Sao chép key</button>
+      <a class="btn ghost" id="dlBtn" href="#" target="_blank" rel="noopener noreferrer" hidden>Tải ứng dụng</a>
       <p class="note" id="devNote">Dán key này vào app để kích hoạt. Key dùng cho 1 thiết bị, đổi máy thì <a href="/">reset key</a>.</p>
     </div>
 
@@ -150,6 +151,7 @@ async function claim() {
     $('okIcon').hidden = false;
     $('okBox').hidden = false;
     $('key').textContent = d.key;
+    if (d.dl && /^https?:\/\//i.test(d.dl)) { $('dlBtn').href = d.dl; $('dlBtn').hidden = false; }
     try { localStorage.setItem('lastKey', d.key); } catch (e) {}
   } catch (e) {
     showErr('Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi thử lại.', true);

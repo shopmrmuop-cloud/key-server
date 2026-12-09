@@ -51,6 +51,7 @@
   .meta .stock { display:inline-flex; align-items:center; gap:5px; color:var(--mint); }
   .meta .stock::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
   .meta .stock.low { color:var(--a); } .meta .stock.out { color:var(--rose); }
+  .meta a.dl { margin-left:auto; padding:1px 9px; border-radius:99px; color:#fff; text-decoration:none; background:rgba(255,255,255,.12); box-shadow:inset 0 0 0 1px var(--line); }
   .btn { flex:none; min-width:70px; padding:11px 14px; border:0; border-radius:13px; font:inherit; font-size:14px; font-weight:800; color:#fff; cursor:pointer; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:0 10px 20px -10px var(--p),inset 0 1px 0 rgba(255,255,255,.3); transition:transform .15s,filter .15s; }
   .btn:hover { filter:brightness(1.1); }
   .btn:active { transform:scale(.96); }
@@ -130,6 +131,10 @@ function render(items, configured) {
     const meta = el('div', 'meta');
     meta.appendChild(el('span', '', 'Vượt ' + it.steps + ' link'));
     meta.appendChild(el('span', 'stock' + (out ? ' out' : it.count <= 3 ? ' low' : ''), out ? 'Hết key' : 'Còn ' + it.count));
+    if (it.dl && /^https?:\/\//i.test(it.dl)) {
+      const a = el('a', 'dl', 'Tải'); a.href = it.dl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      meta.appendChild(a);
+    }
     info.appendChild(meta);
 
     const btn = el('button', 'btn', out ? 'Hết' : 'Nhận');
