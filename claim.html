@@ -72,7 +72,7 @@
     <div id="okBox" hidden>
       <div class="keyring"><div class="keybox" id="key"></div></div>
       <button class="btn" id="copy">Sao chép key</button>
-      <p class="note">Dán key này vào app để kích hoạt. Key dùng cho 1 thiết bị, đổi máy thì <a href="/">reset key</a>.</p>
+      <p class="note" id="devNote">Dán key này vào app để kích hoạt. Key dùng cho 1 thiết bị, đổi máy thì <a href="/">reset key</a>.</p>
     </div>
 
     <div id="pickBox" hidden>
@@ -140,7 +140,12 @@ async function claim() {
     }
     if (d.total) drawSteps(d.total, d.total);
     $('title').textContent = 'Đã nhận key';
-    $('sub').textContent = 'Thời hạn ' + (LABEL[d.duration] || d.duration).toLowerCase() + ', tính từ lần kích hoạt đầu tiên.';
+    if (d.product) {
+      $('sub').textContent = 'Key ' + d.product + '. Mỗi key chỉ giao cho một người.';
+      $('devNote').hidden = true;
+    } else {
+      $('sub').textContent = 'Thời hạn ' + (LABEL[d.duration] || d.duration).toLowerCase() + ', tính từ lần kích hoạt đầu tiên.';
+    }
     $('spin').hidden = true;
     $('okIcon').hidden = false;
     $('okBox').hidden = false;

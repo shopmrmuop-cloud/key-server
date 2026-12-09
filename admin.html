@@ -30,10 +30,11 @@
   .logo { width:56px; height:56px; margin:0 auto 14px; border-radius:18px; display:grid; place-items:center; background:linear-gradient(140deg,var(--v),var(--p)); box-shadow:0 14px 34px -8px rgba(236,72,153,.65),inset 0 1px 0 rgba(255,255,255,.35); }
   .logo svg { width:28px; height:28px; stroke:#fff; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 
-  input, select { width:100%; padding:13px 14px; border-radius:14px; border:0; background:#0d0a22; box-shadow:inset 0 0 0 1px var(--line); color:#fff; font:inherit; font-size:15px; transition:box-shadow .15s; }
+  input, select, textarea { width:100%; padding:13px 14px; border-radius:14px; border:0; background:#0d0a22; box-shadow:inset 0 0 0 1px var(--line); color:#fff; font:inherit; font-size:15px; transition:box-shadow .15s; }
   select { appearance:none; -webkit-appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4acd6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:18px; padding-right:38px; }
-  input::placeholder { color:#5b5586; }
-  input:focus, select:focus { outline:none; box-shadow:0 0 0 2px var(--v),0 0 22px -6px var(--p); }
+  input::placeholder, textarea::placeholder { color:#5b5586; }
+  textarea { resize:vertical; min-height:84px; line-height:1.5; }
+  input:focus, select:focus, textarea:focus { outline:none; box-shadow:0 0 0 2px var(--v),0 0 22px -6px var(--p); }
   label { display:block; font-size:13px; font-weight:500; color:var(--mut); margin:0 0 6px 2px; }
   .btn { padding:13px 18px; border:0; border-radius:14px; font:inherit; font-weight:700; font-size:15px; cursor:pointer; color:#fff; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:0 14px 28px -12px var(--p),inset 0 1px 0 rgba(255,255,255,.3); transition:transform .15s,filter .15s; }
   .btn:hover { filter:brightness(1.1); transform:translateY(-1px); }
@@ -100,6 +101,27 @@
   .acts .a-del { background:rgba(251,113,133,.16); color:var(--rose); box-shadow:inset 0 0 0 1px rgba(251,113,133,.35); }
   .empty { text-align:center; padding:28px 0; color:var(--mut); font-size:14px; }
 
+  /* kho key */
+  .imgpick { display:flex; align-items:center; gap:12px; }
+  .prev { flex:none; width:96px; height:54px; border-radius:12px; background:#0d0a22 center/cover no-repeat; box-shadow:inset 0 0 0 1px var(--line); display:grid; place-items:center; font-size:11.5px; color:var(--mut); }
+  .imgbtns { display:flex; flex-wrap:wrap; gap:8px; }
+  .imgbtns .btn { padding:9px 14px; font-size:13.5px; }
+  .sitem { padding:14px; border-radius:20px; background:rgba(13,10,34,.55); box-shadow:inset 0 0 0 1px var(--line); margin-bottom:10px; }
+  .shead { display:flex; gap:12px; align-items:flex-start; }
+  .thumb { flex:none; width:72px; height:54px; border-radius:12px; background:#1a1440 center/cover no-repeat; box-shadow:inset 0 0 0 1px var(--line); }
+  .shead .tx { min-width:0; flex:1; }
+  .shead b { display:block; font-size:16px; font-weight:700; line-height:1.3; word-break:break-word; }
+  .shead small { display:block; font-size:12.5px; color:var(--mut); margin-top:2px; }
+  .sdesc { margin:10px 0 0; font-size:13.5px; color:var(--mut); white-space:pre-line; word-break:break-word; }
+  .panel { margin-top:12px; padding-top:12px; border-top:1px solid rgba(255,255,255,.1); display:grid; gap:10px; }
+  .panel textarea { font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:14px; min-height:120px; }
+  .krow { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:12px; background:#0d0a22; box-shadow:inset 0 0 0 1px var(--line); }
+  .krow code { flex:1; min-width:0; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:14px; font-weight:700; word-break:break-all; cursor:pointer; }
+  .krow button { flex:none; padding:6px 10px; border:0; border-radius:10px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; color:#fff; background:var(--glass2); }
+  .krow button.del { background:rgba(251,113,133,.16); color:var(--rose); }
+  .klist { display:grid; gap:6px; max-height:320px; overflow:auto; }
+  .ipbar { display:grid; grid-template-columns:1fr auto; gap:10px; margin-top:12px; }
+  .ipbar .btn { padding:12px 16px; }
   #toast { position:fixed; left:50%; bottom:26px; transform:translate(-50%,30px); padding:11px 18px; border-radius:99px; background:#1f1a45; box-shadow:inset 0 0 0 1px var(--line),0 14px 30px -10px #000; font-size:14px; font-weight:600; opacity:0; pointer-events:none; transition:opacity .2s,transform .2s; }
   #toast.on { opacity:1; transform:translate(-50%,0); }
   @media (max-width:420px) { .stats { grid-template-columns:repeat(2,1fr); } }
@@ -173,6 +195,45 @@
       <button class="btn ghost block" id="btnExtendAll">Bù thời gian cho tất cả key</button>
     </div>
     <p class="hint">Đóng băng: thời gian mọi key ngừng đếm, app báo bảo trì. Rã đông sẽ tự cộng đúng khoảng thời gian đã dừng vào hạn từng key. Bù thời gian: cộng thêm cho các key đang hoạt động (chưa hết hạn).</p>
+  </section>
+
+  <section class="card" id="kho">
+    <h2>Kho key (trang get key kho)</h2>
+    <div class="form">
+      <div class="full"><label for="sName">Tên loại key</label><input id="sName" maxlength="60" placeholder="Ví dụ: Key VIP 7 ngày" autocomplete="off"></div>
+      <div class="full"><label for="sDesc">Mô tả</label><textarea id="sDesc" maxlength="300" rows="3" placeholder="Key này dùng được gì, bao lâu..."></textarea></div>
+      <div class="full">
+        <label>Ảnh</label>
+        <div class="imgpick">
+          <div class="prev" id="sPrev">Chưa có ảnh</div>
+          <div class="imgbtns">
+            <button type="button" class="btn ghost" id="sPick">Chọn ảnh</button>
+            <button type="button" class="btn ghost" id="sClear">Bỏ ảnh</button>
+          </div>
+          <input type="file" id="sFile" accept="image/*" hidden>
+        </div>
+      </div>
+      <div class="full"><label for="sSteps">Số link phải vượt</label>
+        <select id="sSteps"><option value="1">1 link</option><option value="2">2 link</option><option value="3">3 link</option><option value="4" selected>4 link</option><option value="5">5 link</option><option value="6">6 link</option></select>
+      </div>
+      <div class="full">
+        <button class="btn block" id="btnSave">Tạo loại key</button>
+        <button class="btn ghost block" id="btnCancel" style="margin-top:8px" hidden>Hủy sửa</button>
+      </div>
+    </div>
+    <h2 style="margin:22px 0 12px">Kho hiện có</h2>
+    <div id="stockList"></div>
+    <p class="hint">Bấm "Nhập kho" rồi dán key, mỗi dòng một key. Ai vượt đủ link sẽ nhận 1 key đầu kho và key đó tự bị xóa khỏi kho. Trang người dùng: <b>/get5</b></p>
+  </section>
+
+  <section class="card" id="ipcard">
+    <h2>IP bị chặn (chống bypass)</h2>
+    <div id="ipList"></div>
+    <div class="ipbar">
+      <input id="ipNew" placeholder="Chặn thêm IP, ví dụ 1.2.3.4" inputmode="text" autocomplete="off" aria-label="IP cần chặn">
+      <button class="btn warn" id="btnIpBlock">Chặn</button>
+    </div>
+    <p class="hint" id="ipHint"></p>
   </section>
 
   <section class="card">
@@ -315,6 +376,7 @@ async function load() {
   const d = await api('/api/admin/keys');
   if (!d.ok) return;
   all = d.keys; maxResets = d.maxResets; freeze = d.freeze; render();
+  loadStock(); loadIps();
 }
 async function enter() { $('login').hidden = true; $('app').hidden = false; await load(); }
 
@@ -378,6 +440,157 @@ $('btnCreate').onclick = async () => {
   } catch (e) {
     out.textContent = ''; out.appendChild(el('div', 'outmsg err', 'Lỗi kết nối: ' + e.message));
   } finally { btn.disabled = false; }
+};
+
+/* ===== Kho key ===== */
+let stock = [], openPanel = {}, editId = '', sImage = '';
+const REASON = { fast: 'Vượt quá nhanh', badk: 'Sai mã link', ua: 'Đổi trình duyệt', admin: 'Admin chặn' };
+
+function setPrev() {
+  const p = $('sPrev');
+  if (sImage) { p.style.backgroundImage = 'url("' + sImage.replace(/"/g, '%22') + '")'; p.textContent = ''; }
+  else { p.style.backgroundImage = ''; p.textContent = 'Chưa có ảnh'; }
+}
+function resizeImage(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('Không đọc được ảnh'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('File không phải ảnh'));
+      img.onload = () => {
+        const max = 640, sc = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        let q = 0.82, out = c.toDataURL('image/jpeg', q);
+        while (out.length > 300000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+        resolve(out);
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+$('sPick').onclick = () => $('sFile').click();
+$('sFile').onchange = async () => {
+  const f = $('sFile').files[0]; $('sFile').value = '';
+  if (!f) return;
+  try { sImage = await resizeImage(f); setPrev(); } catch (e) { alert(e.message); }
+};
+$('sClear').onclick = () => { sImage = ''; setPrev(); };
+function resetForm() {
+  editId = ''; sImage = ''; $('sName').value = ''; $('sDesc').value = ''; $('sSteps').value = '4';
+  $('btnSave').textContent = 'Tạo loại key'; $('btnCancel').hidden = true; setPrev();
+}
+$('btnCancel').onclick = resetForm;
+$('btnSave').onclick = async () => {
+  const btn = $('btnSave'); btn.disabled = true;
+  try {
+    const d = await api('/api/admin/stock/save', { id: editId, name: $('sName').value, desc: $('sDesc').value, steps: parseInt($('sSteps').value, 10), image: sImage });
+    if (!d.ok) return alert(d.message || 'Lỗi');
+    toast(editId ? 'Đã lưu thay đổi' : 'Đã tạo loại key');
+    if (!editId) openPanel[d.id] = 'import';
+    resetForm(); loadStock();
+  } finally { btn.disabled = false; }
+};
+
+function renderStock() {
+  const box = $('stockList'); box.textContent = '';
+  if (!stock.length) { box.appendChild(el('div', 'empty', 'Chưa có loại key nào. Tạo loại key ở trên rồi nhập kho.')); return; }
+  stock.forEach((it) => {
+    const card = el('div', 'sitem');
+    const head = el('div', 'shead');
+    const th = el('div', 'thumb'); if (it.image) th.style.backgroundImage = 'url("' + it.image.replace(/"/g, '%22') + '")';
+    const tx = el('div', 'tx'); tx.append(el('b', '', it.name), el('small', '', 'Vượt ' + it.steps + ' link · Còn ' + it.count + ' key'));
+    head.append(th, tx);
+    card.appendChild(head);
+    if (it.desc) card.appendChild(el('p', 'sdesc', it.desc));
+
+    const acts = el('div', 'acts'); acts.style.marginTop = '12px';
+    const mk = (text, cls, fn) => { const b = el('button', cls, text); b.onclick = fn; acts.appendChild(b); };
+    const toggle = (name) => { openPanel[it.id] = openPanel[it.id] === name ? '' : name; renderStock(); };
+    mk('Nhập kho', 'a-ice', () => toggle('import'));
+    mk('Xem kho (' + it.count + ')', '', () => toggle('view'));
+    mk('Sửa', '', () => {
+      editId = it.id; sImage = it.image || ''; $('sName').value = it.name; $('sDesc').value = it.desc; $('sSteps').value = String(it.steps);
+      $('btnSave').textContent = 'Lưu thay đổi'; $('btnCancel').hidden = false; setPrev();
+      $('kho').scrollIntoView({ behavior: 'smooth' }); $('sName').focus();
+    });
+    mk('Xóa loại', 'a-del', async () => {
+      if (!confirm('Xóa loại "' + it.name + '" và ' + it.count + ' key trong kho?')) return;
+      const d = await api('/api/admin/stock/delete', { id: it.id }); if (!d.ok) alert(d.message || 'Lỗi'); loadStock();
+    });
+    card.appendChild(acts);
+
+    if (openPanel[it.id] === 'import') {
+      const p = el('div', 'panel');
+      const ta = el('textarea'); ta.placeholder = 'Dán key vào đây, mỗi dòng một key'; ta.rows = 5;
+      const go = el('button', 'btn block', 'Nhập vào kho');
+      go.onclick = async () => {
+        go.disabled = true;
+        try {
+          const d = await api('/api/admin/stock/import', { id: it.id, keys: ta.value });
+          if (!d.ok) return alert(d.message || 'Lỗi');
+          toast('Đã nhập ' + d.added + ' key' + (d.dup ? ', bỏ ' + d.dup + ' key trùng' : ''));
+          openPanel[it.id] = ''; loadStock();
+        } finally { go.disabled = false; }
+      };
+      p.append(ta, go); card.appendChild(p);
+    } else if (openPanel[it.id] === 'view') {
+      const p = el('div', 'panel');
+      if (!it.keys.length) p.appendChild(el('div', 'empty', 'Kho đang trống.'));
+      else {
+        const lst = el('div', 'klist');
+        it.keys.forEach((k) => {
+          const r = el('div', 'krow');
+          const c = el('code', '', k.key); c.onclick = () => copy(k.key);
+          const cp = el('button', '', 'Chép'); cp.onclick = () => copy(k.key);
+          const dl = el('button', 'del', 'Xóa'); dl.onclick = async () => { const d = await api('/api/admin/stock/removekey', { id: it.id, kid: k.id }); if (!d.ok) alert(d.message || 'Lỗi'); loadStock(); };
+          r.append(c, cp, dl); lst.appendChild(r);
+        });
+        p.appendChild(lst);
+        const row = el('div', 'acts');
+        const cpAll = el('button', '', 'Sao chép tất cả'); cpAll.onclick = () => copy(it.keys.map((k) => k.key).join('\n'));
+        const clr = el('button', 'a-del', 'Xóa sạch kho'); clr.onclick = async () => { if (!confirm('Xóa hết ' + it.count + ' key trong kho này?')) return; const d = await api('/api/admin/stock/clear', { id: it.id }); if (!d.ok) alert(d.message || 'Lỗi'); loadStock(); };
+        row.append(cpAll, clr); p.appendChild(row);
+      }
+      card.appendChild(p);
+    }
+    box.appendChild(card);
+  });
+}
+async function loadStock() {
+  const d = await api('/api/admin/stock/list', {});
+  if (!d.ok) return;
+  stock = d.items; renderStock();
+}
+
+/* ===== IP bị chặn ===== */
+async function loadIps() {
+  const d = await api('/api/admin/ips', {});
+  if (!d.ok) return;
+  const box = $('ipList'); box.textContent = '';
+  $('ipHint').textContent = 'Tự chặn khi đủ ' + d.limit + ' điểm vi phạm trong 1 giờ: vượt quá nhanh = 1 điểm, đổi trình duyệt = 1 điểm, sai mã link = 2 điểm. IP chung của mạng di động có thể bị chặn nhầm, nếu vậy hãy mở chặn.';
+  if (!d.ips.length) { box.appendChild(el('div', 'empty', 'Chưa có IP nào bị chặn.')); return; }
+  d.ips.forEach((x) => {
+    const card = el('div', 'item');
+    const head = el('div', 'head');
+    head.append(el('code', '', x.ip), el('span', 'tag t-ban', 'Bị chặn'));
+    const meta = el('div', 'meta');
+    const m = (label, value) => { const dv = el('div'); dv.append(el('span', '', label), el('b', '', value)); meta.appendChild(dv); };
+    m('Lý do', REASON[x.reason] || x.reason || '—'); m('Lúc', fdate(x.at));
+    const acts = el('div', 'acts');
+    const b = el('button', '', 'Mở chặn'); b.onclick = async () => { const r = await api('/api/admin/ips/unblock', { ip: x.id }); if (!r.ok) alert(r.message || 'Lỗi'); loadIps(); };
+    acts.appendChild(b);
+    card.append(head, meta, acts); box.appendChild(card);
+  });
+}
+$('btnIpBlock').onclick = async () => {
+  const ip = $('ipNew').value.trim(); if (!ip) return;
+  const d = await api('/api/admin/ips/block', { ip });
+  if (!d.ok) return alert(d.message || 'Lỗi');
+  $('ipNew').value = ''; toast('Đã chặn ' + ip); loadIps();
 };
 if (token) enter();
 </script>

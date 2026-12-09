@@ -87,7 +87,7 @@ async function getFreeze() {
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '10kb' }));
+app.use((req, res, next) => express.json({ limit: req.path.startsWith('/api/admin/stock') ? '1mb' : '10kb' })(req, res, next));
 
 // Trang web: tự tìm file trong thư mục public, nếu không có thì tìm ngay thư mục ngoài cùng
 function pageFile(name) {
@@ -549,6 +549,51 @@ app.use('/api/gate', (req, res, next) => {
   if (req.method === 'OPTIONS') return res.status(204).end();
   next();
 });
+
+// ===== Chống bypass: cảnh báo rồi chặn IP =====
+const BAN_STRIKES = Math.max(1, parseInt(process.env.BAN_STRIKES || '3', 10));
+const STRIKE_WINDOW = H;
+const BAN_MSG = 'IP của bạn đã bị chặn do dùng công cụ vượt link (bypass). Liên hệ admin nếu bị nhầm.';
+const ipKey = (ip) => String(ip || 'unknown').replace(/[.#$\[\]\/:]/g, '_').slice(0, 80);
+const banCache = new Map();
+async function isBanned(ip) {
+  const k = ipKey(ip);
+  const hit = banCache.get(k);
+  const now = Date.now();
+  if (hit && now - hit.at < 30000) return hit.banned;
+  const banned = (await db.ref('blockedIps/' + k).once('value')).exists();
+  banCache.set(k, { banned, at: now });
+  return banned;
+}
+async function banIp(ip, reason, strikes) {
+  const k = ipKey(ip);
+  await db.ref('blockedIps/' + k).set({ ip: String(ip).slice(0, 80), at: Date.now(), reason: String(reason || '').slice(0, 60), strikes: strikes || 0 });
+  banCache.set(k, { banned: true, at: Date.now() });
+}
+// Ghi điểm vi phạm; đủ BAN_STRIKES điểm trong 1 giờ thì chặn IP
+async function strike(req, points, reason) {
+  const ip = clientIp(req);
+  const now = Date.now();
+  let res = { n: points, banned: false };
+  try {
+    await db.ref('strikes/' + ipKey(ip)).transaction((cur) => {
+      if (!cur || !cur.first || now - cur.first > STRIKE_WINDOW) cur = { n: 0, first: now };
+      cur.n = (cur.n || 0) + points;
+      cur.last = now;
+      cur.why = reason;
+      res = { n: cur.n, banned: cur.n >= BAN_STRIKES };
+      return cur;
+    });
+    if (res.banned) await banIp(ip, reason, res.n);
+  } catch (e) { console.error('STRIKE ERROR:', e); }
+  return res;
+}
+app.use('/api/gate', async (req, res, next) => {
+  try {
+    if (await isBanned(clientIp(req))) return res.status(403).json({ ok: false, code: 'IP_BANNED', message: BAN_MSG });
+  } catch (e) { console.error('BAN CHECK ERROR:', e); }
+  next();
+});
 app.get('/api/gate/info', (req, res) => {
   res.json({
     ok: true,
@@ -562,7 +607,18 @@ app.get('/api/gate/info', (req, res) => {
 app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
   try {
     if (!SHORTENER_API_URL) return res.json({ ok: false, message: 'Admin chưa cài link vượt (SHORTENER_API_URL).' });
-    const plan = PLANS[String(req.body.plan)];
+    let plan = null, stock = null;
+    if (req.body.stock) {
+      const sid = String(req.body.stock);
+      if (!validStockId(sid)) return res.json({ ok: false, message: 'Loại key không hợp lệ.' });
+      const sv = (await db.ref('stock/' + sid).once('value')).val();
+      if (!sv) return res.json({ ok: false, message: 'Loại key không tồn tại.' });
+      if (!stockCount(sv)) return res.json({ ok: false, message: 'Loại key này đã hết, vui lòng quay lại sau.' });
+      plan = { steps: Math.min(Math.max(parseInt(sv.steps, 10) || 1, 1), MAX_STOCK_STEPS), duration: null };
+      stock = { id: sid, name: String(sv.name || '').slice(0, 60) };
+    } else {
+      plan = PLANS[String(req.body.plan)];
+    }
     if (!plan) return res.json({ ok: false, message: 'Gói không hợp lệ.' });
     const provider = pickProvider(req.body.provider);
     if (!provider) return res.json({ ok: false, message: 'Web vượt link không hợp lệ.' });
@@ -574,6 +630,8 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
       stageAt: now,
       steps: plan.steps,
       duration: plan.duration,
+      stockId: stock ? stock.id : null,
+      stockName: stock ? stock.name : null,
       ipHash: sha(clientIp(req)),
       uaHash: sha(req.get('user-agent') || ''),
       used: false,
@@ -588,6 +646,148 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
 });
 
 // Mỗi lần vượt xong 1 link thì quay về /claim và gọi API này
+// ===== KHO KEY: admin nhập key sẵn vào kho, ai vượt xong thì lấy 1 key và key đó bị xóa khỏi kho =====
+const MAX_STOCK_STEPS = 6;
+const validStockId = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(id);
+const stockCount = (v) => Object.keys((v && v.keys) || {}).length;
+function stockPublic(id, v) {
+  return { id, name: v.name || '', desc: v.desc || '', image: v.image || '', steps: v.steps || 1, count: stockCount(v), createdAt: v.createdAt || 0 };
+}
+async function popStockKey(id) {
+  let picked = null;
+  await db.ref('stock/' + id + '/keys').transaction((cur) => {
+    picked = null;
+    if (!cur) return null;
+    const first = Object.keys(cur).sort()[0];
+    if (first === undefined) return null;
+    picked = cur[first];
+    delete cur[first];
+    return Object.keys(cur).length ? cur : null;
+  });
+  return picked;
+}
+// Danh sách loại key cho trang get key (không lộ key)
+app.get('/api/gate/stock', async (req, res) => {
+  try {
+    const snap = await db.ref('stock').once('value');
+    const items = [];
+    snap.forEach((c) => { const v = c.val(); if (v && v.name) items.push(stockPublic(c.key, v)); });
+    items.sort((a, b) => a.createdAt - b.createdAt);
+    res.json({ ok: true, items, configured: !!SHORTENER_API_URL });
+  } catch (e) {
+    console.error('STOCK LIST ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
+
+function cleanImage(img) {
+  img = String(img || '');
+  if (!img) return '';
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) && img.length <= 400000) return img;
+  if (/^https:\/\/[^\s"'<>]{4,500}$/.test(img)) return img;
+  return null;
+}
+app.post('/api/admin/stock/list', adminAuth, async (req, res) => {
+  try {
+    const snap = await db.ref('stock').once('value');
+    const items = [];
+    snap.forEach((c) => {
+      const v = c.val();
+      if (!v) return;
+      const keys = Object.keys(v.keys || {}).sort().map((kid) => ({ id: kid, key: v.keys[kid] }));
+      items.push(Object.assign(stockPublic(c.key, v), { keys }));
+    });
+    items.sort((a, b) => a.createdAt - b.createdAt);
+    res.json({ ok: true, items });
+  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
+});
+app.post('/api/admin/stock/save', adminAuth, async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim().slice(0, 60);
+    const desc = String(req.body.desc || '').trim().slice(0, 300);
+    const steps = parseInt(req.body.steps, 10);
+    const image = cleanImage(req.body.image);
+    if (!name) return res.json({ ok: false, message: 'Nhập tên loại key' });
+    if (!(steps >= 1 && steps <= MAX_STOCK_STEPS)) return res.json({ ok: false, message: 'Số link vượt từ 1 đến ' + MAX_STOCK_STEPS });
+    if (image === null) return res.json({ ok: false, message: 'Ảnh không hợp lệ (dùng ảnh tải lên hoặc link https)' });
+    let id = String(req.body.id || '');
+    if (id) {
+      if (!validStockId(id) || !(await db.ref('stock/' + id).once('value')).exists()) return res.json({ ok: false, message: 'Không tìm thấy loại key' });
+      await db.ref('stock/' + id).update({ name, desc, steps, image });
+    } else {
+      id = 's' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
+      await db.ref('stock/' + id).set({ name, desc, steps, image, createdAt: Date.now() });
+    }
+    res.json({ ok: true, id });
+  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
+});
+app.post('/api/admin/stock/import', adminAuth, async (req, res) => {
+  try {
+    const id = String(req.body.id || '');
+    if (!validStockId(id)) return res.json({ ok: false, message: 'Loại key không hợp lệ' });
+    const sv = (await db.ref('stock/' + id).once('value')).val();
+    if (!sv) return res.json({ ok: false, message: 'Không tìm thấy loại key' });
+    const raw = Array.isArray(req.body.keys) ? req.body.keys : String(req.body.keys || '').split(/\r?\n/);
+    const have = new Set(Object.values(sv.keys || {}));
+    const add = [];
+    let dup = 0, bad = 0;
+    for (let line of raw) {
+      line = String(line).trim();
+      if (!line) continue;
+      if (line.length > 200) { bad++; continue; }
+      if (have.has(line)) { dup++; continue; }
+      have.add(line);
+      add.push(line);
+    }
+    if (add.length > 500) return res.json({ ok: false, message: 'Mỗi lần nhập tối đa 500 key' });
+    if (!add.length) return res.json({ ok: false, message: 'Không có key mới để nhập (trùng ' + dup + ', lỗi ' + bad + ')' });
+    const base = Date.now();
+    const updates = {};
+    add.forEach((k, i) => { updates['k' + base + '_' + String(i).padStart(4, '0')] = k; });
+    await db.ref('stock/' + id + '/keys').update(updates);
+    res.json({ ok: true, added: add.length, dup, bad, total: stockCount(sv) + add.length });
+  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
+});
+app.post('/api/admin/stock/removekey', adminAuth, async (req, res) => {
+  const id = String(req.body.id || ''), kid = String(req.body.kid || '');
+  if (!validStockId(id) || !/^[A-Za-z0-9_]{1,60}$/.test(kid)) return res.json({ ok: false, message: 'Không hợp lệ' });
+  await db.ref('stock/' + id + '/keys/' + kid).remove();
+  res.json({ ok: true });
+});
+app.post('/api/admin/stock/clear', adminAuth, async (req, res) => {
+  const id = String(req.body.id || '');
+  if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
+  await db.ref('stock/' + id + '/keys').remove();
+  res.json({ ok: true });
+});
+app.post('/api/admin/stock/delete', adminAuth, async (req, res) => {
+  const id = String(req.body.id || '');
+  if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
+  await db.ref('stock/' + id).remove();
+  res.json({ ok: true });
+});
+
+// IP bị chặn
+app.post('/api/admin/ips', adminAuth, async (req, res) => {
+  const snap = await db.ref('blockedIps').once('value');
+  const ips = [];
+  snap.forEach((c) => { const v = c.val(); if (v) ips.push({ id: c.key, ip: v.ip || c.key, at: v.at || 0, reason: v.reason || '', strikes: v.strikes || 0 }); });
+  ips.sort((a, b) => b.at - a.at);
+  res.json({ ok: true, ips, limit: BAN_STRIKES });
+});
+app.post('/api/admin/ips/unblock', adminAuth, async (req, res) => {
+  const k = ipKey(req.body.ip || req.body.id);
+  await db.ref().update({ ['blockedIps/' + k]: null, ['strikes/' + k]: null });
+  banCache.delete(k);
+  res.json({ ok: true });
+});
+app.post('/api/admin/ips/block', adminAuth, async (req, res) => {
+  const ip = String(req.body.ip || '').trim();
+  if (!/^[0-9a-fA-F:.]{3,45}$/.test(ip)) return res.json({ ok: false, message: 'IP không hợp lệ' });
+  await banIp(ip, 'admin', 0);
+  res.json({ ok: true });
+});
+
 // Người dùng chọn web vượt cho link kế tiếp (từ link thứ 2 trở đi)
 app.post('/api/gate/link', rateLimit(30, 60 * 1000), async (req, res) => {
   try {
@@ -630,10 +830,10 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
       prev = null;
       if (cur === null) { result = { ok: false, message: 'Link không tồn tại hoặc đã hết hạn.' }; return null; }
       if (cur.uaHash !== uaHash || (STRICT_IP && cur.ipHash !== ipHash)) {
-        result = { ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm lấy key.' };
+        result = { ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm lấy key.', strike: 1, why: 'ua' };
         return;
       }
-      if (cur.used) { result = { ok: true, key: cur.key, duration: cur.duration, again: true }; return; }
+      if (cur.used) { result = { ok: true, key: cur.key, duration: cur.duration, product: cur.stockName || null, again: true }; return; }
       if (now - cur.createdAt > SESSION_TTL) { result = { ok: false, message: 'Phiên đã hết hạn, hãy lấy key lại.' }; return; }
       const stage = cur.stage || 1;
       const steps = cur.steps || 1;
@@ -641,10 +841,11 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
 
       // từ link thứ 2 trở đi phải có đúng mã k của link đó
       if (stage >= 2 && k !== cur.tk) {
-        result = { ok: true, choose: true, step: stage - 1, total: steps };
+        if (k) result = { ok: false, message: 'Mã link không đúng. Hãy vượt đủ các link theo thứ tự, đừng dùng công cụ bypass.', strike: 2, why: 'badk' };
+        else result = { ok: true, choose: true, step: stage - 1, total: steps };
         return;
       }
-      if (waited < MIN_SECONDS * 1000) { result = TOO_FAST; return; }
+      if (waited < MIN_SECONDS * 1000) { result = Object.assign({}, TOO_FAST, { strike: 1, why: 'fast' }); return; }
 
       if (stage < steps) {
         prev = { stage, stageAt: cur.stageAt || cur.createdAt, tk: cur.tk || null, link: cur.link || null };
@@ -658,9 +859,18 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
       cur.used = true;
       cur.key = newKey;
       cur.usedAt = now;
-      result = { ok: true, created: true, key: newKey, duration: cur.duration, steps };
+      result = { ok: true, created: true, key: newKey, duration: cur.duration, steps, stockId: cur.stockId || null, product: cur.stockName || null };
       return cur;
     });
+
+    // Vi phạm (vượt quá nhanh, sai mã, đổi trình duyệt): cảnh báo, đủ điểm thì chặn IP
+    if (result.strike) {
+      const sv = await strike(req, result.strike, result.why);
+      if (sv.banned) return res.status(403).json({ ok: false, code: 'IP_BANNED', message: BAN_MSG });
+      result.message += ' Cảnh báo ' + sv.n + '/' + BAN_STRIKES + ': vi phạm tiếp sẽ bị chặn IP.';
+      delete result.strike; delete result.why;
+      return res.json(result);
+    }
 
     // Xong 1 link (chưa phải link cuối): để người dùng chọn web vượt cho link kế tiếp
     if (result.ok && result.advanced) {
@@ -668,7 +878,22 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
     }
 
     // Xong link cuối: tạo key thật
-    if (result.ok && result.created) {
+    if (result.ok && result.created && result.stockId) {
+      // Kho key: lấy 1 key ra khỏi kho, người sau không nhận lại được key này
+      try {
+        const picked = await popStockKey(result.stockId);
+        if (!picked) {
+          await db.ref('sessions/' + t).update({ used: false, key: null });
+          return res.json({ ok: false, message: 'Kho đã hết key, vui lòng quay lại sau.' });
+        }
+        result.key = picked;
+        await db.ref('sessions/' + t).update({ key: picked });
+      } catch (e) {
+        await db.ref('sessions/' + t).update({ used: false, key: null }).catch(() => {});
+        throw e;
+      }
+      delete result.stockId;
+    } else if (result.ok && result.created) {
       try {
         await createFreeKey(result.duration, 'free-' + result.steps + 'link', now).then((realKey) => {
           result.key = realKey;
@@ -714,6 +939,8 @@ async function cleanup() {
       const v = c.val();
       if (!v || !v.createdAt || now - v.createdAt > 6 * H) updates['sessions/' + c.key] = null;
     });
+    const st = await db.ref('strikes').once('value');
+    st.forEach((c) => { const v = c.val(); if (!v || !v.first || now - v.first > STRIKE_WINDOW) updates['strikes/' + c.key] = null; });
     if (Object.keys(updates).length) await db.ref().update(updates);
     if (deleted) console.log('Đã xóa ' + deleted + ' key hết hạn');
   } catch (e) {
