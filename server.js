@@ -99,6 +99,7 @@ app.get('/index.html', (req, res) => res.sendFile(pageFile('index.html')));
 app.get(['/get', '/get.html'], (req, res) => res.sendFile(pageFile('get.html')));
 app.get(['/claim', '/claim.html'], (req, res) => res.sendFile(pageFile('claim.html')));
 app.get(['/get5', '/get5.html'], (req, res) => res.sendFile(pageFile('get5.html')));
+app.get(['/app', '/app.html'], (req, res) => res.sendFile(pageFile('app.html')));
 app.get('/admin.html', (req, res) => res.sendFile(pageFile('admin.html')));
 
 // Rate limit đơn giản theo IP
@@ -461,7 +462,8 @@ app.post('/api/admin/extend-all', adminAuth, async (req, res) => {
 // ===== Lấy key miễn phí =====
 // Các gói (mỗi key 1 thiết bị):
 //   vượt 1 link -> key 3 giờ | vượt 2 link -> key 6 giờ | vượt 4 link -> key 1 ngày
-// Luồng vượt link: /get -> link rút gọn 1 -> /claim -> link rút gọn 2 -> ... -> /claim -> server tạo key.
+// Luồng vượt link: /get -> bấm "Tạo link" ở ô 1 -> vượt link rút gọn -> /claim hiện MÃ XÁC MINH -> quay lại /get nhập mã vào ô 1
+//   -> lặp lại cho các ô sau -> đủ mã thì nhận key (hoặc link tải app ở trang /app).
 // Biến môi trường (tùy chọn):
 //   SHORTENER_API_URL  : URL API của web rút gọn, có chỗ {url}
 //   SITE_URL           : link web của bạn
@@ -507,39 +509,106 @@ async function createFreeKey(duration, note, now) {
   return key;
 }
 
-// Gọi API web rút gọn, trả về link rút gọn (hoặc null nếu lỗi)
-const GTRAFFIC_API_URL = process.env.GTRAFFIC_API_URL || 'https://manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=5a7ad6cc7a5d458c9a0140ceeba45f60&url={url}';
+// ===== Gọi API web rút gọn =====
+// - Link4m: trả JSON có shortenedUrl.
+// - Gtraffic: trả { id, url, remaining }. "url" trong kết quả là link GỐC, link rút gọn phải ghép = GTRAFFIC_SHORT_BASE + "/" + id
+//   (bản cũ không biết điều này nên báo "Gtraffic đang lỗi"). Thử lần lượt 2 địa chỉ API: dr-manager và manager.
+// Biến môi trường (tùy chọn): GTRAFFIC_API_KEY, GTRAFFIC_API_URL (có {url}), GTRAFFIC_SHORT_BASE (mặc định https://gtraffic.io)
+const GTRAFFIC_KEY = process.env.GTRAFFIC_API_KEY || '5a7ad6cc7a5d458c9a0140ceeba45f60';
+const GTRAFFIC_SHORT_BASE = (process.env.GTRAFFIC_SHORT_BASE || 'https://gtraffic.io').replace(/\/+$/, '');
+const GTRAFFIC_TEMPLATES = Array.from(new Set([
+  process.env.GTRAFFIC_API_URL,
+  'https://dr-manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=' + GTRAFFIC_KEY + '&url={url}',
+  'https://manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=' + GTRAFFIC_KEY + '&url={url}',
+].filter(Boolean)));
 
-async function shortenWith(tpl, dest) {
+const FETCH_HEADERS = {
+  'user-agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+  accept: 'application/json,text/plain,*/*',
+  'accept-language': 'vi-VN,vi;q=0.9,en;q=0.8',
+};
+const isHttp = (u) => typeof u === 'string' && /^https?:\/\/[^\s"'<>]{4,}$/i.test(u.trim());
+function pickMsg(j) {
+  if (!j || typeof j !== 'object') return '';
+  const m = j.message || j.msg || j.error || j.thongBao || j.thong_bao || j.detail || (j.data && typeof j.data === 'object' && (j.data.message || j.data.error));
+  if (!m) return '';
+  return (typeof m === 'string' ? m : JSON.stringify(m)).slice(0, 120);
+}
+function collectUrls(o, out, depth) {
+  if (depth > 4 || o === null || o === undefined) return;
+  if (typeof o === 'string') { if (isHttp(o)) out.push(o.trim()); return; }
+  if (typeof o === 'object') Object.keys(o).forEach((k) => collectUrls(o[k], out, depth + 1));
+}
+// Lấy link rút gọn từ kết quả JSON. Không bao giờ nhận link trỏ về chính web của mình (đó là link gốc, không phải link vượt).
+function extractShort(j, dest, idBase) {
+  let own = '';
+  try { own = new URL(dest).origin; } catch (e) {}
+  const ok = (u) => isHttp(u) && !(own && String(u).trim().startsWith(own));
+  const pools = [j, j && j.data, j && j.result].filter((p) => p && typeof p === 'object');
+  const keys = ['shortenedUrl', 'shortened_url', 'shortUrl', 'short_url', 'shortLink', 'short_link', 'shorturl', 'short'];
+  for (const p of pools) for (const k of keys) if (ok(p[k])) return String(p[k]).trim();
+  if (idBase) for (const p of pools) if (p.id && /^[\w-]{3,40}$/.test(String(p.id))) return idBase + '/' + p.id;
+  for (const p of pools) for (const k of ['link', 'url', 'href']) if (ok(p[k])) return String(p[k]).trim();
+  if (j && ok(j.data)) return String(j.data).trim();
+  const all = [];
+  collectUrls(j, all, 0);
+  return all.find(ok) || null;
+}
+// Trả { link, detail }. link = null nếu lỗi, detail = lý do ngắn gọn để báo cho người dùng/admin.
+async function shortenWith(tpl, dest, idBase) {
+  const name = tpl.split('?')[0];
   try {
-    const r = await fetch(tpl.replace('{url}', encodeURIComponent(dest)));
-    const text = await r.text();
-    let link = null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    let r, text;
     try {
-      const j = JSON.parse(text);
-      link = j.shortenedUrl || j.shortened_url || j.short_url || j.shortUrl || j.link || j.url ||
-        (j.data && (typeof j.data === 'string' ? j.data : (j.data.url || j.data.link || j.data.shortenedUrl || j.data.shortened_url || j.data.short_url))) || null;
-      if (j.status && ['error', 'fail', 'failed'].includes(String(j.status).toLowerCase())) link = null;
-    } catch (e) {
-      if (/^https?:\/\//i.test(text.trim())) link = text.trim();
+      r = await fetch(tpl.replace('{url}', encodeURIComponent(dest)), { headers: FETCH_HEADERS, signal: ctrl.signal, redirect: 'follow' });
+      text = await r.text();
+    } finally { clearTimeout(timer); }
+    let j = null;
+    try { j = JSON.parse(text); } catch (e) {}
+    let link = null, detail = '';
+    if (j && typeof j === 'object') {
+      const st = String(j.status || '').toLowerCase();
+      const failed = ['error', 'fail', 'failed'].includes(st) || j.success === false || j.error === true || j.ok === false;
+      detail = pickMsg(j);
+      if (!failed) link = extractShort(j, dest, idBase);
+    } else if (isHttp(text.trim())) {
+      link = extractShort({ link: text.trim() }, dest, '');
+    } else {
+      detail = 'HTTP ' + r.status + (/^\s*</.test(text) ? ' - trang web trả về HTML, có thể IP server bị chặn' : '');
     }
-    if (!link || !/^https?:\/\//i.test(link)) {
-      console.error('SHORTENER RESPONSE:', tpl.split('?')[0], r.status, text.slice(0, 300));
-      return null;
+    if (!link) {
+      console.error('SHORTENER RESPONSE:', name, r.status, text.slice(0, 300));
+      return { link: null, detail: detail || ('HTTP ' + r.status) };
     }
-    return link;
+    return { link, detail: '' };
   } catch (e) {
-    console.error('SHORTENER ERROR:', tpl.split('?')[0], e.message);
-    return null;
+    console.error('SHORTENER ERROR:', name, e.message);
+    return { link: null, detail: e.name === 'AbortError' ? 'quá thời gian chờ' : String(e.message || e).slice(0, 80) };
   }
 }
 
-const PROVIDERS = { link4m: SHORTENER_API_URL, gtraffic: GTRAFFIC_API_URL };
+const PROVIDERS = {
+  link4m: { name: 'Link4m', templates: [SHORTENER_API_URL], idBase: '' },
+  gtraffic: { name: 'Gtraffic', templates: GTRAFFIC_TEMPLATES, idBase: GTRAFFIC_SHORT_BASE },
+};
 const PROVIDER_NAMES = { link4m: 'Link4m', gtraffic: 'Gtraffic' };
 function pickProvider(p) { p = String(p || 'link4m').toLowerCase(); return PROVIDERS[p] ? p : null; }
 // Người dùng tự chọn web rút gọn cho từng link
 async function makeShortLink(dest, provider) {
-  return shortenWith(PROVIDERS[provider || 'link4m'], dest);
+  const P = PROVIDERS[provider || 'link4m'];
+  let detail = '';
+  for (const tpl of P.templates) {
+    if (!tpl) continue;
+    const r = await shortenWith(tpl, dest, P.idBase);
+    if (r.link) return r;
+    detail = r.detail || detail;
+  }
+  return { link: null, detail };
+}
+function shortFail(provider, detail) {
+  return PROVIDER_NAMES[provider] + ' không tạo được link' + (detail ? ' (' + detail + ')' : '') + '. Bấm lại, hoặc đổi sang web vượt link khác.';
 }
 
 app.use('/api/gate', (req, res, next) => {
@@ -603,11 +672,42 @@ app.get('/api/gate/info', (req, res) => {
   });
 });
 
-// Bắt đầu vượt link: {plan: "1" | "2" | "4", cid}
+// ===== LUỒNG VƯỢT LINK MỚI (mỗi link 1 nút "Tạo link" + 1 ô nhập mã xác minh) =====
+// 1) /start   : tạo phiên (chưa tạo link nào). Trang get hiện N dòng, mỗi dòng gồm nút Tạo link + ô nhập mã.
+// 2) /link    : tạo link vượt thứ i (phải xác minh xong link i-1).
+// 3) Người dùng vượt xong -> trang /claim?t&i&k hiện MÃ XÁC MINH (6 ký tự).
+// 4) /verify  : nhập mã vào ô i.
+// 5) /finish  : đủ N mã -> nhận key (hoặc link tải app).
+const MAX_BAD_CODE = 6; // nhập sai mã quá số lần này thì phải tạo lại link
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const validT = (t) => /^[a-f0-9]{32}$/.test(t);
+// Mã xác minh sinh từ HMAC(token + số link + mã bí mật của link) -> chỉ server biết, trang /claim chỉ hiện sau khi qua kiểm tra
+function codeFor(t, i, tk) {
+  const h = crypto.createHmac('sha256', ADMIN_PASSWORD + ':code').update(t + ':' + i + ':' + tk).digest();
+  let s = '';
+  for (let n = 0; n < 6; n++) s += CODE_ALPHABET[h[n] % CODE_ALPHABET.length];
+  return s;
+}
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function partOf(cur, i) { return cur && cur.parts ? cur.parts['s' + i] || null : null; }
+function doneCount(cur) {
+  let n = 0;
+  for (let i = 1; i <= (cur.steps || 1); i++) { const p = partOf(cur, i); if (p && p.ok) n++; }
+  return n;
+}
+// Ghi điểm vi phạm rồi trả lời: đủ điểm thì chặn IP
+async function strikeReply(req, res, base, points, why) {
+  const sv = await strike(req, points, why);
+  if (sv.banned) return res.status(403).json({ ok: false, code: 'IP_BANNED', message: BAN_MSG });
+  base.message += ' Cảnh báo ' + sv.n + '/' + BAN_STRIKES + ': vi phạm tiếp sẽ bị chặn IP.';
+  return res.json(base);
+}
+
+// Bắt đầu: {plan: "1"|"2"|"4"|"k5"} hoặc {stock: id} hoặc {app: id}, ret (trang để quay lại)
 app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
   try {
     if (!SHORTENER_API_URL) return res.json({ ok: false, message: 'Admin chưa cài link vượt (SHORTENER_API_URL).' });
-    let plan = null, stock = null;
+    let plan = null, stock = null, appItem = null;
     if (req.body.stock) {
       const sid = String(req.body.stock);
       if (!validStockId(sid)) return res.json({ ok: false, message: 'Loại key không hợp lệ.' });
@@ -616,36 +716,41 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
       if (!stockCount(sv)) return res.json({ ok: false, message: 'Loại key này đã hết, vui lòng quay lại sau.' });
       plan = { steps: Math.min(Math.max(parseInt(sv.steps, 10) || 1, 1), MAX_STOCK_STEPS), duration: null };
       stock = { id: sid, name: String(sv.name || '').slice(0, 60) };
+    } else if (req.body.app) {
+      const aid = String(req.body.app);
+      if (!validStockId(aid)) return res.json({ ok: false, message: 'App không hợp lệ.' });
+      const av = (await db.ref('apps/' + aid).once('value')).val();
+      if (!av || !av.name) return res.json({ ok: false, message: 'App không tồn tại.' });
+      if (!av.dl) return res.json({ ok: false, message: 'App này chưa có link tải, vui lòng quay lại sau.' });
+      plan = { steps: Math.min(Math.max(parseInt(av.steps, 10) || 1, 1), MAX_STOCK_STEPS), duration: null };
+      appItem = { id: aid, name: String(av.name || '').slice(0, 60) };
     } else {
       plan = PLANS[String(req.body.plan)];
     }
     if (!plan) return res.json({ ok: false, message: 'Gói không hợp lệ.' });
-    const provider = pickProvider(req.body.provider);
-    if (!provider) return res.json({ ok: false, message: 'Web vượt link không hợp lệ.' });
     const token = crypto.randomBytes(16).toString('hex');
     const now = Date.now();
+    const ret = cleanLink(req.body.ret) || '';
     await db.ref('sessions/' + token).set({
       createdAt: now,
-      stage: 1,
-      stageAt: now,
       steps: plan.steps,
       duration: plan.duration,
       stockId: stock ? stock.id : null,
       stockName: stock ? stock.name : null,
+      appId: appItem ? appItem.id : null,
+      appName: appItem ? appItem.name : null,
+      ret,
       ipHash: sha(clientIp(req)),
       uaHash: sha(req.get('user-agent') || ''),
       used: false,
     });
-    const link = await makeShortLink(siteBase(req) + '/claim?t=' + token, provider);
-    if (!link) return res.json({ ok: false, message: PROVIDER_NAMES[provider] + ' đang lỗi, hãy chọn web vượt link khác.' });
-    res.json({ ok: true, url: link, steps: plan.steps });
+    res.json({ ok: true, t: token, steps: plan.steps, name: stock ? stock.name : appItem ? appItem.name : null });
   } catch (e) {
     console.error('GATE START ERROR:', e);
     res.status(500).json({ ok: false, message: 'Lỗi server' });
   }
 });
 
-// Mỗi lần vượt xong 1 link thì quay về /claim và gọi API này
 // ===== KHO KEY: admin nhập key sẵn vào kho, ai vượt xong thì lấy 1 key và key đó bị xóa khỏi kho =====
 const MAX_STOCK_STEPS = 6;
 const validStockId = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(id);
@@ -798,103 +903,183 @@ app.post('/api/admin/ips/block', adminAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-// Người dùng chọn web vượt cho link kế tiếp (từ link thứ 2 trở đi)
+// Khôi phục phiên khi người dùng tải lại trang get / quay lại từ tab vượt link
+app.post('/api/gate/session', rateLimit(40, 60 * 1000), async (req, res) => {
+  try {
+    const t = String(req.body.t || '');
+    if (!validT(t)) return res.json({ ok: false, code: 'GONE', message: 'Phiên không hợp lệ.' });
+    const cur = (await db.ref('sessions/' + t).once('value')).val();
+    if (!cur) return res.json({ ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' });
+    if (cur.uaHash !== sha(req.get('user-agent') || '')) return res.json({ ok: false, code: 'GONE', message: 'Hãy mở trang bằng đúng trình duyệt bạn đã bấm bắt đầu.' });
+    if (!cur.used && Date.now() - cur.createdAt > SESSION_TTL) return res.json({ ok: false, code: 'GONE', message: 'Phiên đã hết hạn, hãy bắt đầu lại.' });
+    const steps = cur.steps || 1;
+    const done = [], links = [];
+    for (let i = 1; i <= steps; i++) {
+      const p = partOf(cur, i);
+      done.push(!!(p && p.ok));
+      links.push(p && !p.ok && p.link ? p.link : null);
+    }
+    res.json({ ok: true, steps, done, links, used: !!cur.used, name: cur.stockName || cur.appName || null });
+  } catch (e) {
+    console.error('GATE SESSION ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
+
+// Tạo link vượt thứ i: {t, i, provider}
 app.post('/api/gate/link', rateLimit(30, 60 * 1000), async (req, res) => {
   try {
     const t = String(req.body.t || '');
-    if (!/^[a-f0-9]{32}$/.test(t)) return res.json({ ok: false, message: 'Link không hợp lệ.' });
+    const i = parseInt(req.body.i, 10);
+    if (!validT(t) || !(i >= 1 && i <= 20)) return res.json({ ok: false, message: 'Yêu cầu không hợp lệ.' });
     const provider = pickProvider(req.body.provider);
     if (!provider) return res.json({ ok: false, message: 'Web vượt link không hợp lệ.' });
-    const snap = await db.ref('sessions/' + t).once('value');
-    const cur = snap.val();
-    if (!cur) return res.json({ ok: false, message: 'Link không tồn tại hoặc đã hết hạn.' });
-    if (cur.uaHash !== sha(req.get('user-agent') || '')) return res.json({ ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm lấy key.' });
-    if (cur.used) return res.json({ ok: true, key: cur.key, duration: cur.duration, again: true });
-    if (Date.now() - cur.createdAt > SESSION_TTL) return res.json({ ok: false, message: 'Phiên đã hết hạn, hãy lấy key lại.' });
-    if ((cur.stage || 1) < 2 || !cur.tk) return res.json({ ok: false, message: 'Chưa tới lượt chọn link.' });
-    const link = await makeShortLink(siteBase(req) + '/claim?t=' + t + '&k=' + cur.tk, provider);
-    if (!link) return res.json({ ok: false, message: PROVIDER_NAMES[provider] + ' đang lỗi, hãy chọn web vượt link khác.' });
-    await db.ref('sessions/' + t).update({ link });
-    res.json({ ok: true, url: link, step: cur.stage - 1, total: cur.steps });
+    const cur = (await db.ref('sessions/' + t).once('value')).val();
+    if (!cur) return res.json({ ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' });
+    if (cur.uaHash !== sha(req.get('user-agent') || '')) return res.json({ ok: false, message: 'Hãy mở trang bằng đúng trình duyệt bạn đã bấm bắt đầu.' });
+    if (cur.used) return res.json({ ok: false, message: 'Phiên này đã nhận xong.' });
+    if (Date.now() - cur.createdAt > SESSION_TTL) return res.json({ ok: false, code: 'GONE', message: 'Phiên đã hết hạn, hãy bắt đầu lại.' });
+    const steps = cur.steps || 1;
+    if (i > steps) return res.json({ ok: false, message: 'Yêu cầu không hợp lệ.' });
+    for (let n = 1; n < i; n++) {
+      const pp = partOf(cur, n);
+      if (!pp || !pp.ok) return res.json({ ok: false, message: 'Hãy hoàn thành link ' + n + ' trước.' });
+    }
+    const old = partOf(cur, i);
+    if (old && old.ok) return res.json({ ok: false, message: 'Link ' + i + ' đã xác minh rồi.' });
+    const tk = crypto.randomBytes(16).toString('hex');
+    const r = await makeShortLink(siteBase(req) + '/claim?t=' + t + '&i=' + i + '&k=' + tk, provider);
+    if (!r.link) return res.json({ ok: false, message: shortFail(provider, r.detail), detail: r.detail || '' });
+    await db.ref('sessions/' + t + '/parts/s' + i).set({ tk, at: Date.now(), link: r.link, provider, ok: false, bad: 0 });
+    res.json({ ok: true, url: r.link, i, total: steps });
   } catch (e) {
     console.error('GATE LINK ERROR:', e);
     res.status(500).json({ ok: false, message: 'Lỗi server' });
   }
 });
+
+// Trang /claim gọi sau khi người dùng vượt xong link i: kiểm tra rồi trả MÃ XÁC MINH
 app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
-  const t = String(req.body.t || '');
-  const k = String(req.body.k || '');
-  if (!/^[a-f0-9]{32}$/.test(t) || (k && !/^[a-f0-9]{32}$/.test(k))) {
-    return res.json({ ok: false, message: 'Link không hợp lệ.' });
+  try {
+    const t = String(req.body.t || '');
+    const k = String(req.body.k || '');
+    const i = parseInt(req.body.i, 10);
+    if (!validT(t) || !/^[a-f0-9]{32}$/.test(k) || !(i >= 1 && i <= 20)) return res.json({ ok: false, message: 'Link không hợp lệ.' });
+    const cur = (await db.ref('sessions/' + t).once('value')).val();
+    if (!cur) return res.json({ ok: false, message: 'Link không tồn tại hoặc đã hết hạn.' });
+    const now = Date.now();
+    if (cur.uaHash !== sha(req.get('user-agent') || '') || (STRICT_IP && cur.ipHash !== sha(clientIp(req)))) {
+      return strikeReply(req, res, { ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm tạo link.' }, 1, 'ua');
+    }
+    if (cur.used) return res.json({ ok: false, message: 'Phiên này đã nhận xong rồi.' });
+    if (now - cur.createdAt > SESSION_TTL) return res.json({ ok: false, message: 'Phiên đã hết hạn, hãy bắt đầu lại.' });
+    const p = partOf(cur, i);
+    if (!p) return res.json({ ok: false, message: 'Link này đã bị thay bằng link mới hoặc chưa được tạo. Quay lại trang lấy key và bấm Tạo link.' });
+    if (k !== p.tk) {
+      return strikeReply(req, res, { ok: false, message: 'Mã link không đúng. Hãy vượt link theo đúng thứ tự, đừng dùng công cụ bypass.' }, 2, 'badk');
+    }
+    const waited = now - p.at;
+    if (waited < MIN_SECONDS * 1000) {
+      return strikeReply(req, res, {
+        ok: false, code: 'TOO_FAST', wait: Math.ceil((MIN_SECONDS * 1000 - waited) / 1000),
+        message: 'Bạn vượt link quá nhanh. Hãy làm đủ các bước trên trang vượt link rồi thử lại.',
+      }, 1, 'fast');
+    }
+    res.json({ ok: true, code: codeFor(t, i, p.tk), step: i, total: cur.steps || 1, ret: cur.ret || '', verified: !!p.ok });
+  } catch (e) {
+    console.error('GATE CLAIM ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
   }
-  const ipHash = sha(clientIp(req));
+});
+
+// Nhập mã xác minh vào ô i: {t, i, code}
+app.post('/api/gate/verify', rateLimit(40, 60 * 1000), async (req, res) => {
+  try {
+    const t = String(req.body.t || '');
+    const i = parseInt(req.body.i, 10);
+    const code = normCode(req.body.code);
+    if (!validT(t) || !(i >= 1 && i <= 20)) return res.json({ ok: false, message: 'Yêu cầu không hợp lệ.' });
+    if (code.length !== 6) return res.json({ ok: false, message: 'Mã xác minh gồm 6 ký tự.' });
+    const now = Date.now();
+    let result = { ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' };
+    let locked = false;
+    await db.ref('sessions/' + t).transaction((cur) => {
+      locked = false;
+      if (cur === null) { result = { ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' }; return null; }
+      if (cur.used) { result = { ok: false, message: 'Phiên này đã nhận xong.' }; return; }
+      if (now - cur.createdAt > SESSION_TTL) { result = { ok: false, code: 'GONE', message: 'Phiên đã hết hạn, hãy bắt đầu lại.' }; return; }
+      const steps = cur.steps || 1;
+      if (i > steps) { result = { ok: false, message: 'Yêu cầu không hợp lệ.' }; return; }
+      const p = partOf(cur, i);
+      if (!p) { result = { ok: false, message: 'Hãy bấm Tạo link ' + i + ' trước.' }; return; }
+      if (p.ok) { result = { ok: true, done: doneCount(cur), total: steps }; return; }
+      if ((p.bad || 0) >= MAX_BAD_CODE) { result = { ok: false, locked: true, message: 'Nhập sai quá nhiều lần. Hãy bấm Tạo lại link ' + i + ' để lấy mã mới.' }; return; }
+      if (!safeEqual(code, codeFor(t, i, p.tk))) {
+        p.bad = (p.bad || 0) + 1;
+        locked = p.bad >= MAX_BAD_CODE;
+        cur.parts['s' + i] = p;
+        result = locked
+          ? { ok: false, locked: true, message: 'Nhập sai quá nhiều lần. Hãy bấm Tạo lại link ' + i + ' để lấy mã mới.' }
+          : { ok: false, bad: true, message: 'Mã chưa đúng, còn ' + (MAX_BAD_CODE - p.bad) + ' lần thử.' };
+        return cur;
+      }
+      p.ok = true;
+      p.okAt = now;
+      cur.parts['s' + i] = p;
+      result = { ok: true, done: doneCount(cur), total: steps };
+      return cur;
+    });
+    if (locked) {
+      const sv = await strike(req, 1, 'badcode');
+      if (sv.banned) return res.status(403).json({ ok: false, code: 'IP_BANNED', message: BAN_MSG });
+    }
+    res.json(result);
+  } catch (e) {
+    console.error('GATE VERIFY ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
+
+// Đủ N mã -> nhận key / link tải app: {t}
+app.post('/api/gate/finish', rateLimit(20, 60 * 1000), async (req, res) => {
+  const t = String(req.body.t || '');
+  if (!validT(t)) return res.json({ ok: false, message: 'Yêu cầu không hợp lệ.' });
   const uaHash = sha(req.get('user-agent') || '');
   const now = Date.now();
   const newKey = genKey();
-  const newTk = crypto.randomBytes(16).toString('hex');
-  const TOO_FAST = { ok: false, code: 'TOO_FAST', message: 'Bạn vượt link quá nhanh. Hãy làm đủ các bước trên trang vượt link rồi thử lại.' };
-  let result = { ok: false, message: 'Link không tồn tại hoặc đã hết hạn.' };
-  let prev = null;
+  let result = { ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' };
   try {
     await db.ref('sessions/' + t).transaction((cur) => {
-      prev = null;
-      if (cur === null) { result = { ok: false, message: 'Link không tồn tại hoặc đã hết hạn.' }; return null; }
-      if (cur.uaHash !== uaHash || (STRICT_IP && cur.ipHash !== ipHash)) {
-        result = { ok: false, message: 'Hãy mở link bằng đúng trình duyệt bạn đã bấm lấy key.', strike: 1, why: 'ua' };
+      if (cur === null) { result = { ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' }; return null; }
+      if (cur.uaHash !== uaHash) { result = { ok: false, message: 'Hãy mở trang bằng đúng trình duyệt bạn đã bấm bắt đầu.' }; return; }
+      if (cur.used) {
+        result = { ok: true, again: true, key: cur.key || null, duration: cur.duration, product: cur.stockName || cur.appName || null, stockId: cur.stockId || null, appId: cur.appId || null, steps: cur.steps || 1 };
         return;
       }
-      if (cur.used) { result = { ok: true, key: cur.key, duration: cur.duration, product: cur.stockName || null, stockId: cur.stockId || null, again: true }; return; }
-      if (now - cur.createdAt > SESSION_TTL) { result = { ok: false, message: 'Phiên đã hết hạn, hãy lấy key lại.' }; return; }
-      const stage = cur.stage || 1;
+      if (now - cur.createdAt > SESSION_TTL) { result = { ok: false, code: 'GONE', message: 'Phiên đã hết hạn, hãy bắt đầu lại.' }; return; }
       const steps = cur.steps || 1;
-      const waited = now - (cur.stageAt || cur.createdAt);
-
-      // từ link thứ 2 trở đi phải có đúng mã k của link đó
-      if (stage >= 2 && k !== cur.tk) {
-        if (k) result = { ok: false, message: 'Mã link không đúng. Hãy vượt đủ các link theo thứ tự, đừng dùng công cụ bypass.', strike: 2, why: 'badk' };
-        else result = { ok: true, choose: true, step: stage - 1, total: steps };
-        return;
-      }
-      if (waited < MIN_SECONDS * 1000) { result = Object.assign({}, TOO_FAST, { strike: 1, why: 'fast' }); return; }
-
-      if (stage < steps) {
-        prev = { stage, stageAt: cur.stageAt || cur.createdAt, tk: cur.tk || null, link: cur.link || null };
-        cur.stage = stage + 1;
-        cur.stageAt = now;
-        cur.tk = newTk;
-        cur.link = null;
-        result = { ok: true, advanced: true, step: stage, total: steps };
-        return cur;
-      }
+      const n = doneCount(cur);
+      if (n < steps) { result = { ok: false, message: 'Mới xác minh ' + n + '/' + steps + ' link. Hãy làm đủ rồi nhận.' }; return; }
       cur.used = true;
-      cur.key = newKey;
       cur.usedAt = now;
-      result = { ok: true, created: true, key: newKey, duration: cur.duration, steps, stockId: cur.stockId || null, product: cur.stockName || null };
+      if (!cur.stockId && !cur.appId) cur.key = newKey;
+      result = { ok: true, created: true, key: cur.stockId || cur.appId ? null : newKey, duration: cur.duration, steps, stockId: cur.stockId || null, appId: cur.appId || null, product: cur.stockName || cur.appName || null };
       return cur;
     });
 
-    // Vi phạm (vượt quá nhanh, sai mã, đổi trình duyệt): cảnh báo, đủ điểm thì chặn IP
-    if (result.strike) {
-      const sv = await strike(req, result.strike, result.why);
-      if (sv.banned) return res.status(403).json({ ok: false, code: 'IP_BANNED', message: BAN_MSG });
-      result.message += ' Cảnh báo ' + sv.n + '/' + BAN_STRIKES + ': vi phạm tiếp sẽ bị chặn IP.';
-      delete result.strike; delete result.why;
+    // Mở lại kết quả đã nhận
+    if (result.ok && result.again) {
+      if (result.stockId) result.dl = await getStockDl(result.stockId);
+      if (result.appId) result.dl = await getAppDl(result.appId);
+      if (result.appId && !result.dl) return res.json({ ok: false, message: 'App này đã bị gỡ.' });
+      result.kind = result.appId ? 'app' : 'key';
+      delete result.stockId; delete result.appId;
       return res.json(result);
     }
+    if (!result.ok || !result.created) return res.json(result);
 
-    if (result.ok && result.again && result.stockId) {
-      result.dl = await getStockDl(result.stockId);
-      delete result.stockId;
-      return res.json(result);
-    }
-
-    // Xong 1 link (chưa phải link cuối): để người dùng chọn web vượt cho link kế tiếp
-    if (result.ok && result.advanced) {
-      return res.json({ ok: true, choose: true, step: result.step, total: result.total });
-    }
-
-    // Xong link cuối: tạo key thật
-    if (result.ok && result.created && result.stockId) {
+    // Lần đầu nhận
+    if (result.stockId) {
       // Kho key: lấy 1 key ra khỏi kho, người sau không nhận lại được key này
       try {
         const picked = await popStockKey(result.stockId);
@@ -909,23 +1094,87 @@ app.post('/api/gate/claim', rateLimit(30, 60 * 1000), async (req, res) => {
         await db.ref('sessions/' + t).update({ used: false, key: null }).catch(() => {});
         throw e;
       }
-      delete result.stockId;
-    } else if (result.ok && result.created) {
+    } else if (result.appId) {
+      const dl = await getAppDl(result.appId);
+      if (!dl) {
+        await db.ref('sessions/' + t).update({ used: false }).catch(() => {});
+        return res.json({ ok: false, message: 'App này đã bị gỡ hoặc chưa có link tải.' });
+      }
+      result.dl = dl;
+      db.ref('apps/' + result.appId + '/downloads').transaction((n) => (n || 0) + 1).catch(() => {});
+    } else {
       try {
-        await createFreeKey(result.duration, 'free-' + result.steps + 'link', now).then((realKey) => {
-          result.key = realKey;
-        });
+        result.key = await createFreeKey(result.duration, 'free-' + result.steps + 'link', now);
         await db.ref('sessions/' + t).update({ key: result.key });
       } catch (e) {
         await db.ref('sessions/' + t).update({ used: false, key: null }).catch(() => {});
         throw e;
       }
     }
+    result.kind = result.appId ? 'app' : 'key';
+    delete result.stockId; delete result.appId;
     res.json(result);
   } catch (e) {
-    console.error('GATE CLAIM ERROR:', e);
+    console.error('GATE FINISH ERROR:', e);
     res.status(500).json({ ok: false, message: 'Lỗi server' });
   }
+});
+
+// ===== KHO APP: trang tải app (/app). Link tải được giấu trên server, chỉ trả về sau khi vượt đủ link =====
+function appPublic(id, v) {
+  return { id, name: v.name || '', desc: v.desc || '', image: v.image || '', steps: v.steps || 1, downloads: v.downloads || 0, createdAt: v.createdAt || 0 };
+}
+async function getAppDl(id) {
+  try { return (await db.ref('apps/' + id + '/dl').once('value')).val() || ''; } catch (e) { return ''; }
+}
+app.get('/api/gate/apps', async (req, res) => {
+  try {
+    const snap = await db.ref('apps').once('value');
+    const items = [];
+    snap.forEach((c) => { const v = c.val(); if (v && v.name && v.dl) items.push(appPublic(c.key, v)); });
+    items.sort((a, b) => a.createdAt - b.createdAt);
+    res.json({ ok: true, items, configured: !!SHORTENER_API_URL });
+  } catch (e) {
+    console.error('APP LIST ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
+app.post('/api/admin/app/list', adminAuth, async (req, res) => {
+  try {
+    const snap = await db.ref('apps').once('value');
+    const items = [];
+    snap.forEach((c) => { const v = c.val(); if (v) items.push(Object.assign(appPublic(c.key, v), { dl: v.dl || '' })); });
+    items.sort((a, b) => a.createdAt - b.createdAt);
+    res.json({ ok: true, items });
+  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
+});
+app.post('/api/admin/app/save', adminAuth, async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim().slice(0, 60);
+    const desc = String(req.body.desc || '').trim().slice(0, 300);
+    const steps = parseInt(req.body.steps, 10);
+    const image = cleanImage(req.body.image);
+    const dl = cleanLink(req.body.dl);
+    if (!name) return res.json({ ok: false, message: 'Nhập tên app' });
+    if (!(steps >= 1 && steps <= MAX_STOCK_STEPS)) return res.json({ ok: false, message: 'Số link vượt từ 1 đến ' + MAX_STOCK_STEPS });
+    if (image === null) return res.json({ ok: false, message: 'Ảnh không hợp lệ (dùng ảnh tải lên hoặc link https)' });
+    if (!dl) return res.json({ ok: false, message: 'Nhập link tải app (bắt đầu bằng http:// hoặc https://)' });
+    let id = String(req.body.id || '');
+    if (id) {
+      if (!validStockId(id) || !(await db.ref('apps/' + id).once('value')).exists()) return res.json({ ok: false, message: 'Không tìm thấy app' });
+      await db.ref('apps/' + id).update({ name, desc, steps, image, dl });
+    } else {
+      id = 'a' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
+      await db.ref('apps/' + id).set({ name, desc, steps, image, dl, createdAt: Date.now(), downloads: 0 });
+    }
+    res.json({ ok: true, id });
+  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
+});
+app.post('/api/admin/app/delete', adminAuth, async (req, res) => {
+  const id = String(req.body.id || '');
+  if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
+  await db.ref('apps/' + id).remove();
+  res.json({ ok: true });
 });
 
 app.get('/health', (req, res) => res.send('ok'));

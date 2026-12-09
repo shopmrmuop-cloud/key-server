@@ -9,10 +9,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#090617; --glass:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.12); --line:rgba(255,255,255,.14); --text:#f6f3ff; --mut:#b4acd6; --v:#8b5cf6; --p:#ec4899; --c:#22d3ee; --rose:#fb7185; }
+  :root { --bg:#090617; --glass:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.12); --line:rgba(255,255,255,.14); --text:#f6f3ff; --mut:#b4acd6; --v:#8b5cf6; --p:#ec4899; --c:#22d3ee; --mint:#34d399; --rose:#fb7185; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html { color-scheme:dark; }
   body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.55; -webkit-font-smoothing:antialiased; overflow-x:hidden; }
+  [hidden] { display:none !important; }
   .bg { position:fixed; inset:0; z-index:-1; overflow:hidden; }
   .bg i { position:absolute; border-radius:50%; filter:blur(80px); animation:drift 22s ease-in-out infinite alternate; }
   .bg i:nth-child(1) { width:360px; height:360px; background:var(--v); top:-140px; left:-120px; opacity:.6; }
@@ -45,6 +46,7 @@
   .dots i { width:20px; height:5px; border-radius:9px; background:linear-gradient(90deg,var(--g1),var(--g2)); }
   .go { flex:none; width:36px; height:36px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.1); }
   .go svg { width:18px; height:18px; stroke:#fff; fill:none; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+  .how { margin:16px 6px 0; font-size:13px; color:var(--mut); text-align:center; }
 
   .src { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:5px; border-radius:18px; background:rgba(255,255,255,.07); box-shadow:inset 0 0 0 1px rgba(255,255,255,.14); }
   .src label { position:relative; cursor:pointer; }
@@ -57,6 +59,65 @@
   #msg { min-height:22px; margin:16px 4px 0; font-size:14px; color:var(--rose); text-align:center; }
   .foot { margin:22px 0 0; text-align:center; }
   .foot span { display:inline-block; padding:10px 18px; border-radius:99px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); font-size:14px; color:var(--mut); }
+  /* ===== Bảng vượt link: mỗi link 1 nút Tạo link + 1 ô nhập mã xác minh ===== */
+  .gate { display:grid; gap:10px; }
+  .ghead { display:flex; align-items:center; gap:12px; padding:14px 14px 14px 16px; border-radius:20px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+  .gtx { flex:1; min-width:0; }
+  .gtx strong { display:block; font-size:16px; font-weight:700; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gtx small { display:block; font-size:12.5px; color:var(--mut); }
+  .gback { flex:none; padding:8px 12px; border:0; border-radius:12px; font:inherit; font-size:13px; font-weight:600; color:#fff; cursor:pointer; background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 1px var(--line); }
+  .prog { display:flex; gap:6px; padding:0 4px; }
+  .prog i { flex:1; height:6px; border-radius:99px; background:rgba(255,255,255,.14); transition:background .25s; }
+  .prog i.on { background:linear-gradient(90deg,var(--mint),var(--c)); box-shadow:0 0 12px -2px var(--mint); }
+
+  .row { display:grid; gap:10px; padding:12px; border-radius:20px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); transition:opacity .2s,box-shadow .2s,background .2s; }
+  .row.lock { opacity:.5; }
+  .row.done { background:rgba(52,211,153,.09); box-shadow:inset 0 0 0 1.5px rgba(52,211,153,.55); }
+  .rh { display:flex; align-items:center; gap:10px; }
+  .no { flex:none; width:28px; height:28px; border-radius:10px; display:grid; place-items:center; font-size:14px; font-weight:800; background:rgba(255,255,255,.1); }
+  .row.done .no { background:var(--mint); color:#052e2b; }
+  .nm { flex:1; font-size:15px; font-weight:700; }
+  .chip { flex:none; padding:2px 10px; border-radius:99px; font-size:12px; font-weight:700; color:var(--mut); background:rgba(255,255,255,.08); }
+  .row.done .chip { color:var(--mint); background:rgba(52,211,153,.16); }
+  .row.has .chip { color:#c4b5fd; background:rgba(196,181,253,.16); }
+  .rb { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; }
+  .rbtn { min-width:108px; padding:0 14px; height:46px; border:0; border-radius:14px; font:inherit; font-size:14.5px; font-weight:800; color:#fff; cursor:pointer; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:0 10px 20px -10px var(--p),inset 0 1px 0 rgba(255,255,255,.3); transition:transform .15s,filter .15s; display:flex; align-items:center; justify-content:center; }
+  .rbtn:hover:not(:disabled) { filter:brightness(1.1); }
+  .rbtn:active:not(:disabled) { transform:scale(.96); }
+  .rbtn.open { background:linear-gradient(120deg,#0ea5e9,#6366f1); box-shadow:0 10px 20px -10px #0ea5e9,inset 0 1px 0 rgba(255,255,255,.3); }
+  .rbtn:disabled { cursor:not-allowed; transform:none; filter:none; color:var(--mut); background:rgba(255,255,255,.08); box-shadow:inset 0 0 0 1px var(--line); }
+  .rbtn.load::before { content:""; width:16px; height:16px; border-radius:50%; border:3px solid rgba(255,255,255,.35); border-top-color:#fff; animation:spin .8s linear infinite; }
+  .rin { width:100%; min-width:0; height:46px; padding:0 10px; border:0; border-radius:14px; background:#0d0a22; box-shadow:inset 0 0 0 1px var(--line); color:#fff; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:19px; font-weight:800; letter-spacing:.22em; text-align:center; text-transform:uppercase; transition:box-shadow .15s; }
+  .rin::placeholder { color:#5b5586; font-family:'Be Vietnam Pro',system-ui,sans-serif; font-size:13.5px; font-weight:500; letter-spacing:0; text-transform:none; }
+  .rin:focus { outline:none; box-shadow:0 0 0 2px var(--v),0 0 22px -6px var(--p); }
+  .rin:disabled { opacity:.55; }
+  .row.done .rin { color:var(--mint); box-shadow:inset 0 0 0 1px rgba(52,211,153,.4); opacity:1; }
+  .rin.shake { animation:shake .35s; }
+  @keyframes shake { 20%,60% { transform:translateX(-5px); } 40%,80% { transform:translateX(5px); } }
+  .rsub { display:flex; gap:14px; font-size:12.5px; color:var(--mut); }
+  .rsub button { padding:0; border:0; background:none; color:#c4b5fd; font:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+  .rmsg { min-height:0; font-size:13px; line-height:1.45; color:var(--rose); }
+  .rmsg:empty { display:none; }
+  .gfin { display:flex; align-items:center; justify-content:center; gap:10px; padding:14px; border-radius:18px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); font-size:14px; color:var(--mut); text-align:center; flex-wrap:wrap; }
+  .gfin .sp { width:18px; height:18px; border-radius:50%; border:3px solid rgba(255,255,255,.15); border-top-color:var(--p); animation:spin .8s linear infinite; }
+  .gfin .bad { color:var(--rose); }
+  .gfin button { padding:8px 16px; border:0; border-radius:12px; font:inherit; font-weight:700; font-size:14px; color:#fff; cursor:pointer; background:linear-gradient(120deg,var(--v),var(--p)); }
+
+  /* kết quả */
+  .rcard { padding:26px 20px 22px; border-radius:26px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); text-align:center; }
+  .rcard h2 { margin:0 0 6px; font-size:23px; font-weight:800; letter-spacing:-.02em; }
+  .rcard .lead { margin:0 0 18px; font-size:14.5px; color:var(--mut); }
+  .okc { width:64px; height:64px; margin:0 auto 14px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(145deg,#34d399,#22d3ee); box-shadow:0 14px 34px -8px rgba(52,211,153,.7),inset 0 1px 0 rgba(255,255,255,.4); }
+  .okc svg { width:32px; height:32px; fill:none; stroke:#052e2b; stroke-width:3.4; stroke-linecap:round; stroke-linejoin:round; }
+  .keyring { padding:2px; border-radius:18px; background:linear-gradient(120deg,var(--v),var(--p),var(--c)); box-shadow:0 14px 34px -14px var(--p); }
+  .keybox { padding:20px 10px; border-radius:16px; background:#0d0a22; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:20px; font-weight:700; letter-spacing:.05em; color:#fff; word-break:break-all; user-select:all; -webkit-user-select:all; }
+  .rbig { display:flex; align-items:center; justify-content:center; width:100%; margin-top:12px; padding:14px 18px; border:0; border-radius:16px; font:inherit; font-weight:700; font-size:15.5px; cursor:pointer; color:#fff; text-decoration:none; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:0 14px 30px -12px var(--p),inset 0 1px 0 rgba(255,255,255,.3); transition:transform .15s,filter .15s; }
+  .rbig:hover { filter:brightness(1.1); transform:translateY(-1px); }
+  .rbig.ghost { background:var(--glass2); box-shadow:inset 0 0 0 1px var(--line); }
+  .rbig.dl { padding:17px 18px; font-size:17px; background:linear-gradient(120deg,#34d399,#22d3ee); color:#052e2b; box-shadow:0 14px 30px -12px #22d3ee,inset 0 1px 0 rgba(255,255,255,.4); }
+  .rnote { margin:16px 0 0; font-size:13.5px; color:var(--mut); }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce) { .rin.shake, .rbtn.load::before, .gfin .sp { animation:none !important; } }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -69,38 +130,269 @@
     <p class="lead">Vượt càng nhiều link, key càng dài.<br>Mỗi key dùng cho <b id="devs">1</b> thiết bị.</p>
   </header>
 
-  <div class="srcwrap">
-<p class="srcl">Chọn web vượt link</p>
-<div class="src" role="radiogroup" aria-label="Chọn web vượt link">
-  <label><input type="radio" name="src" value="link4m" checked><span>Link4m</span></label>
-  <label><input type="radio" name="src" value="gtraffic"><span>Gtraffic</span></label>
-</div>
+  <div class="srcwrap" id="srcwrap">
+    <p class="srcl">Chọn web vượt link</p>
+    <div class="src" role="radiogroup" aria-label="Chọn web vượt link">
+      <label><input type="radio" name="src" value="link4m" checked><span>Link4m</span></label>
+      <label><input type="radio" name="src" value="gtraffic"><span>Gtraffic</span></label>
+    </div>
   </div>
 
-  <div class="plans">
-    <button class="plan p1" data-plan="1">
-      <span class="time"><b>3</b><span>giờ</span></span>
-      <span class="mid"><strong>Vượt 1 link</strong><small data-orig="Vượt xong là nhận key ngay">Vượt xong là nhận key ngay</small><span class="dots"><i></i></span></span>
-      <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
-    </button>
-    <button class="plan p2" data-plan="2">
-      <span class="time"><b>6</b><span>giờ</span></span>
-      <span class="mid"><strong>Vượt 2 link</strong><small data-orig="Vượt lần lượt 2 link">Vượt lần lượt 2 link</small><span class="dots"><i></i><i></i></span></span>
-      <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
-    </button>
-    <button class="plan p4" data-plan="4">
-      <span class="time"><b>1</b><span>ngày</span></span>
-      <span class="mid"><strong>Vượt 4 link</strong><small data-orig="Vượt lần lượt 4 link">Vượt lần lượt 4 link</small><span class="dots"><i></i><i></i><i></i><i></i></span></span>
-      <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
-    </button>
+  <div id="listView">
+    <div class="plans">
+      <button class="plan p1" data-plan="1" data-title="Vượt 1 link · key 3 giờ">
+        <span class="time"><b>3</b><span>giờ</span></span>
+        <span class="mid"><strong>Vượt 1 link</strong><small data-orig="Lấy 1 mã xác minh là nhận key">Lấy 1 mã xác minh là nhận key</small><span class="dots"><i></i></span></span>
+        <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
+      </button>
+      <button class="plan p2" data-plan="2" data-title="Vượt 2 link · key 6 giờ">
+        <span class="time"><b>6</b><span>giờ</span></span>
+        <span class="mid"><strong>Vượt 2 link</strong><small data-orig="Vượt lần lượt 2 link, nhập 2 mã">Vượt lần lượt 2 link, nhập 2 mã</small><span class="dots"><i></i><i></i></span></span>
+        <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
+      </button>
+      <button class="plan p4" data-plan="4" data-title="Vượt 4 link · key 1 ngày">
+        <span class="time"><b>1</b><span>ngày</span></span>
+        <span class="mid"><strong>Vượt 4 link</strong><small data-orig="Vượt lần lượt 4 link, nhập 4 mã">Vượt lần lượt 4 link, nhập 4 mã</small><span class="dots"><i></i><i></i><i></i><i></i></span></span>
+        <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
+      </button>
+    </div>
+    <p class="how">Mỗi link có 1 nút Tạo link riêng: bấm tạo, vượt link, lấy mã xác minh rồi nhập vào ô bên cạnh.</p>
   </div>
+
+  <div id="gate" class="gate" hidden></div>
+  <div id="result" hidden></div>
 
   <div id="msg" role="status" aria-live="polite"></div>
 
   <p class="foot"><span>Đổi sang máy mới? <a href="/">Reset thiết bị</a></span></p>
 </main>
 <script>
+// Để trống nếu trang này nằm ngay trên server key. Đặt ở nơi khác thì điền địa chỉ server (không có dấu / ở cuối).
+const CFG = { api: '', store: 'gate_plan' };
+/* ===== Bảng vượt link dùng chung: mỗi link 1 nút "Tạo link" + 1 ô nhập mã xác minh ===== */
 const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function showMsg(t) { const m = $('msg'); if (m) m.textContent = t || ''; }
+async function post(url, body) {
+  const r = await fetch(CFG.api + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+}
+function provider() { const r = document.querySelector('input[name=src]:checked'); return r ? r.value : 'link4m'; }
+function store(v) { try { if (v) localStorage.setItem(CFG.store, JSON.stringify(v)); else localStorage.removeItem(CFG.store); } catch (e) {} }
+function loadStore() { try { return JSON.parse(localStorage.getItem(CFG.store) || 'null'); } catch (e) { return null; } }
+
+const G = { t: '', steps: 0, done: [], links: [], busy: [], rows: [], meta: null, finishing: false };
+
+// Chuyển giữa 3 màn hình: list (chọn gói) / gate (nhập mã) / result (nhận key hoặc link tải)
+function showView(v) {
+  $('listView').hidden = v !== 'list';
+  $('gate').hidden = v !== 'gate';
+  $('result').hidden = v !== 'result';
+  const s = $('srcwrap'); if (s) s.hidden = v === 'result';
+  if (v !== 'list') showMsg('');
+}
+function leave() {
+  store(null); G.t = '';
+  showView('list');
+  if (typeof onLeave === 'function') onLeave();
+}
+function expire(msg) { leave(); showMsg(msg || 'Phiên đã hết hạn, hãy bắt đầu lại.'); }
+
+function buildPanel() {
+  const gate = $('gate');
+  gate.textContent = '';
+  const head = el('div', 'ghead');
+  const tx = el('div', 'gtx');
+  tx.append(el('strong', '', G.meta.title || 'Vượt link'), el('small', '', 'Làm lần lượt ' + G.steps + ' link, mỗi link lấy 1 mã xác minh'));
+  const back = el('button', 'gback', 'Đổi lựa chọn'); back.type = 'button';
+  back.onclick = () => { if (G.done.some(Boolean) && !confirm('Bỏ phiên đang làm? Các mã đã nhập sẽ mất.')) return; leave(); };
+  head.append(tx, back);
+  G.prog = el('div', 'prog');
+  for (let i = 1; i <= G.steps; i++) G.prog.appendChild(el('i'));
+  gate.append(head, G.prog);
+
+  G.rows = [null];
+  for (let i = 1; i <= G.steps; i++) {
+    const row = el('div', 'row');
+    const rh = el('div', 'rh');
+    const chip = el('span', 'chip');
+    rh.append(el('span', 'no', String(i)), el('span', 'nm', 'Link ' + i), chip);
+    const rb = el('div', 'rb');
+    const btn = el('button', 'rbtn'); btn.type = 'button';
+    const input = el('input', 'rin');
+    input.type = 'text'; input.placeholder = 'Nhập mã xác minh'; input.maxLength = 6;
+    input.autocomplete = 'off'; input.autocapitalize = 'characters'; input.spellcheck = false;
+    input.setAttribute('aria-label', 'Mã xác minh link ' + i);
+    rb.append(btn, input);
+    const sub = el('div', 'rsub');
+    const regen = el('button', '', 'Link lỗi? Tạo lại'); regen.type = 'button';
+    sub.appendChild(regen);
+    const msg = el('div', 'rmsg'); msg.setAttribute('aria-live', 'polite');
+    row.append(rh, rb, sub, msg);
+    gate.appendChild(row);
+    const r = { row, chip, btn, input, sub, msg };
+    G.rows.push(r);
+    btn.onclick = () => (G.links[i] ? openLink(i) : createLink(i));
+    regen.onclick = () => createLink(i);
+    input.addEventListener('input', () => {
+      input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      r.msg.textContent = '';
+      if (input.value.length === 6) verify(i);
+    });
+  }
+  G.fin = el('div', 'gfin'); G.fin.hidden = true;
+  gate.appendChild(G.fin);
+}
+
+function updateRows() {
+  for (let i = 1; i <= G.steps; i++) {
+    const r = G.rows[i];
+    const done = !!G.done[i], has = !!G.links[i], busy = G.busy[i] || '';
+    const locked = i > 1 && !G.done[i - 1] && !done;
+    r.row.className = 'row' + (done ? ' done' : locked ? ' lock' : has ? ' has' : '');
+    r.chip.textContent = done ? 'Đã xác minh' : locked ? 'Chưa tới lượt' : has ? 'Chờ nhập mã' : 'Chưa tạo link';
+    r.btn.className = 'rbtn' + (busy === 'link' ? ' load' : has && !done ? ' open' : '');
+    r.btn.textContent = busy === 'link' ? '' : done ? 'Xong' : has ? 'Mở link' : 'Tạo link';
+    r.btn.disabled = done || locked || !!busy;
+    r.input.disabled = done || locked || !has || busy === 'verify';
+    r.sub.hidden = !(has && !done && !busy);
+    G.prog.children[i - 1].className = done ? 'on' : '';
+  }
+}
+function setErr(i, t) { G.rows[i].msg.textContent = t || ''; }
+
+// Mở link vượt ở tab mới (nếu trình duyệt chặn thì người dùng bấm nút "Mở link")
+function openLink(i) {
+  const w = window.open(G.links[i], '_blank');
+  if (!w) location.href = G.links[i];
+}
+async function createLink(i) {
+  if (G.busy[i]) return;
+  // Mở sẵn tab trống ngay lúc bấm để trình duyệt không chặn cửa sổ, có link thì chuyển tab đó sang link vượt
+  const w = window.open('', '_blank');
+  G.busy[i] = 'link'; setErr(i, ''); updateRows();
+  try {
+    const d = await post('/api/gate/link', { t: G.t, i, provider: provider() });
+    if (d.ok && d.url) {
+      G.links[i] = d.url;
+      G.rows[i].input.value = '';
+      if (w) { try { w.opener = null; } catch (e) {} w.location.href = d.url; }
+      else setErr(i, 'Trình duyệt đã chặn cửa sổ mới, hãy bấm nút "Mở link".');
+    } else {
+      if (w) w.close();
+      if (d.code === 'GONE') { G.busy[i] = ''; return expire(d.message); }
+      setErr(i, d.message || 'Không tạo được link, thử lại.');
+    }
+  } catch (e) {
+    if (w) w.close();
+    setErr(i, 'Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại.');
+  }
+  G.busy[i] = ''; updateRows();
+}
+async function verify(i) {
+  const r = G.rows[i];
+  if (G.busy[i] || G.done[i]) return;
+  G.busy[i] = 'verify'; setErr(i, ''); updateRows();
+  try {
+    const d = await post('/api/gate/verify', { t: G.t, i, code: r.input.value });
+    if (d.ok) {
+      G.done[i] = true; G.links[i] = null;
+      G.busy[i] = ''; updateRows();
+      if (G.done.slice(1).every(Boolean)) finish();
+      else { const nx = G.rows[i + 1]; if (nx) nx.btn.focus(); }
+      return;
+    }
+    if (d.code === 'GONE') { G.busy[i] = ''; return expire(d.message); }
+    if (d.code === 'IP_BANNED') { setErr(i, d.message); }
+    else {
+      setErr(i, d.message || 'Mã chưa đúng.');
+      if (d.locked) G.links[i] = null;
+    }
+    r.input.classList.remove('shake'); void r.input.offsetWidth; r.input.classList.add('shake');
+    r.input.value = '';
+  } catch (e) {
+    setErr(i, 'Không kết nối được server, thử lại.');
+  }
+  G.busy[i] = ''; updateRows();
+  if (!G.rows[i].input.disabled) G.rows[i].input.focus();
+}
+
+async function finish() {
+  if (G.finishing) return;
+  G.finishing = true;
+  const f = G.fin; f.hidden = false; f.textContent = '';
+  f.append(el('span', 'sp'), el('span', '', 'Đã đủ mã, đang nhận...'));
+  try {
+    const d = await post('/api/gate/finish', { t: G.t });
+    if (d.ok) { G.finishing = false; showView('result'); renderResult(d); return; }
+    if (d.code === 'GONE') { G.finishing = false; return expire(d.message); }
+    f.textContent = '';
+    const b = el('span', 'bad', d.message || 'Có lỗi, thử lại.');
+    const again = el('button', '', 'Thử lại'); again.type = 'button';
+    again.onclick = () => finish();
+    f.append(b, again);
+  } catch (e) {
+    f.textContent = '';
+    const again = el('button', '', 'Thử lại'); again.type = 'button';
+    again.onclick = () => finish();
+    f.append(el('span', 'bad', 'Không kết nối được server.'), again);
+  }
+  G.finishing = false;
+}
+
+// Dựng phần đầu thẻ kết quả (dấu tích + tiêu đề), trả về thẻ để trang thêm nội dung
+function resultShell(title, sub) {
+  const box = $('result'); box.textContent = '';
+  const card = el('div', 'rcard');
+  const ic = el('div', 'okc'); ic.setAttribute('aria-hidden', 'true');
+  ic.innerHTML = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  card.append(ic, el('h2', '', title), el('p', 'lead', sub));
+  box.appendChild(card);
+  return card;
+}
+function copyBtn(getText, label, doneLabel) {
+  const b = el('button', 'rbig', label); b.type = 'button';
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(getText()); b.textContent = doneLabel || 'Đã sao chép'; }
+    catch (e) { b.textContent = 'Giữ vào chữ để sao chép'; }
+  };
+  return b;
+}
+function againBtn(label) {
+  const b = el('button', 'rbig ghost', label); b.type = 'button';
+  b.onclick = () => leave();
+  return b;
+}
+
+// Bắt đầu 1 phiên mới (body: {plan} | {stock} | {app})
+async function gateBegin(body, meta) {
+  const ret = /^https?:/.test(location.protocol) ? location.origin + location.pathname : '';
+  const d = await post('/api/gate/start', Object.assign({ ret }, body));
+  if (!d.ok) return d;
+  store({ t: d.t, meta });
+  openGate(d.t, d.steps, meta, new Array(d.steps).fill(false), new Array(d.steps).fill(null));
+  return d;
+}
+function openGate(t, steps, meta, done, links) {
+  G.t = t; G.steps = steps; G.meta = meta || {};
+  G.done = [null].concat(done); G.links = [null].concat(links); G.busy = [];
+  buildPanel(); updateRows(); showView('gate');
+  const first = G.done.slice(1).findIndex((x) => !x);
+  if (first >= 0) { const r = G.rows[first + 1]; (G.links[first + 1] ? r.input : r.btn).focus({ preventScroll: true }); }
+}
+// Tải lại trang giữa chừng: khôi phục phiên đang làm
+async function gateResume() {
+  const s = loadStore();
+  if (!s || !s.t) return false;
+  try {
+    const d = await post('/api/gate/session', { t: s.t });
+    if (!d.ok) { store(null); return false; }
+    openGate(s.t, d.steps, s.meta || { title: d.name || 'Vượt link' }, d.done, d.links);
+    if (d.used || d.done.every(Boolean)) finish();
+    return true;
+  } catch (e) { return false; }
+}
+const LABEL = { '5m': '5 phút', '30m': '30 phút', '1h': '1 giờ', '3h': '3 giờ', '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '10d': '10 ngày', '15d': '15 ngày', '30d': '30 ngày', '3m': '3 tháng', '6m': '6 tháng', '1y': '1 năm', 'perm': 'Vĩnh viễn' };
 const plans = Array.from(document.querySelectorAll('.plan'));
 
 function note(btn, text) { const s = btn.querySelector('small'); s.textContent = text || s.dataset.orig; }
@@ -108,32 +400,38 @@ function setBusy(busy, active, text) {
   plans.forEach((t) => { t.disabled = busy; });
   if (active) note(active, busy ? text : '');
 }
-function showMsg(t) { $('msg').textContent = t || ''; }
 
-fetch('/api/gate/info').then((r) => r.json()).then((d) => {
+fetch(CFG.api + '/api/gate/info').then((r) => r.json()).then((d) => {
   if (d.devices) $('devs').textContent = d.devices;
   if (!d.configured) { plans.forEach((t) => { t.disabled = true; }); showMsg('Chức năng lấy key chưa được bật.'); }
 }).catch(() => {});
 
-async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  return r.json();
-}
-
 plans.forEach((t) => {
   t.onclick = async () => {
     showMsg('');
-    setBusy(true, t, 'Đang tạo link vượt...');
+    setBusy(true, t, 'Đang tạo phiên...');
     try {
-      const d = await post('/api/gate/start', { plan: t.dataset.plan, provider: document.querySelector('input[name=src]:checked').value });
-      if (d.ok) { location.href = d.url; return; }
-      showMsg(d.message || 'Có lỗi, thử lại sau.');
+      const d = await gateBegin({ plan: t.dataset.plan }, { title: t.dataset.title });
+      if (!d.ok) showMsg(d.message || 'Có lỗi, thử lại sau.');
     } catch (e) {
       showMsg('Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại.');
     }
     setBusy(false, t, '');
   };
 });
+
+function renderResult(d) {
+  const card = resultShell('Đã nhận key', 'Thời hạn ' + (LABEL[d.duration] || d.duration).toLowerCase() + ', tính từ lần kích hoạt đầu tiên.');
+  const ring = el('div', 'keyring');
+  ring.appendChild(el('div', 'keybox', d.key));
+  card.append(ring, copyBtn(() => d.key, 'Sao chép key'), againBtn('Lấy key khác'));
+  const n = el('p', 'rnote');
+  const a = el('a', '', 'reset key'); a.href = '/';
+  n.append('Dán key này vào app để kích hoạt. Key dùng cho ' + $('devs').textContent + ' thiết bị, đổi máy thì ', a, '.');
+  card.appendChild(n);
+}
+
+gateResume();
 </script>
 </body>
 </html>

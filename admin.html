@@ -106,6 +106,8 @@
   .prev { flex:none; width:96px; height:54px; border-radius:12px; background:#0d0a22 center/cover no-repeat; box-shadow:inset 0 0 0 1px var(--line); display:grid; place-items:center; font-size:11.5px; color:var(--mut); }
   .imgbtns { display:flex; flex-wrap:wrap; gap:8px; }
   .imgbtns .btn { padding:9px 14px; font-size:13.5px; }
+  .prev.wide { width:160px; height:90px; }
+  .thumb.wide { width:96px; height:54px; }
   .sitem { padding:14px; border-radius:20px; background:rgba(13,10,34,.55); box-shadow:inset 0 0 0 1px var(--line); margin-bottom:10px; }
   .shead { display:flex; gap:12px; align-items:flex-start; }
   .thumb { flex:none; width:72px; height:54px; border-radius:12px; background:#1a1440 center/cover no-repeat; box-shadow:inset 0 0 0 1px var(--line); }
@@ -225,6 +227,36 @@
     <h2 style="margin:22px 0 12px">Kho hiện có</h2>
     <div id="stockList"></div>
     <p class="hint">Bấm "Nhập kho" rồi dán key, mỗi dòng một key. Ai vượt đủ link sẽ nhận 1 key đầu kho và key đó tự bị xóa khỏi kho. Trang người dùng: <b>/get5</b></p>
+  </section>
+
+  <section class="card" id="khoapp">
+    <h2>Kho app (trang tải app)</h2>
+    <div class="form">
+      <div class="full"><label for="aName">Tên app</label><input id="aName" maxlength="60" placeholder="Ví dụ: Mr.mướp VIP v18" autocomplete="off"></div>
+      <div class="full"><label for="aDesc">Mô tả</label><textarea id="aDesc" maxlength="300" rows="3" placeholder="App này làm gì, phiên bản, dung lượng..."></textarea></div>
+      <div class="full"><label for="aDl">Link tải app</label><input id="aDl" type="url" inputmode="url" placeholder="https://..." autocomplete="off"></div>
+      <div class="full">
+        <label>Ảnh ngang (tự cắt tỉ lệ 16:9)</label>
+        <div class="imgpick">
+          <div class="prev wide" id="aPrev">Chưa có ảnh</div>
+          <div class="imgbtns">
+            <button type="button" class="btn ghost" id="aPick">Chọn ảnh</button>
+            <button type="button" class="btn ghost" id="aClear">Bỏ ảnh</button>
+          </div>
+          <input type="file" id="aFile" accept="image/*" hidden>
+        </div>
+      </div>
+      <div class="full"><label for="aSteps">Số link phải vượt</label>
+        <select id="aSteps"><option value="1">1 link</option><option value="2">2 link</option><option value="3" selected>3 link</option><option value="4">4 link</option><option value="5">5 link</option><option value="6">6 link</option></select>
+      </div>
+      <div class="full">
+        <button class="btn block" id="aSave">Tạo app</button>
+        <button class="btn ghost block" id="aCancel" style="margin-top:8px" hidden>Hủy sửa</button>
+      </div>
+    </div>
+    <h2 style="margin:22px 0 12px">App hiện có</h2>
+    <div id="appList"></div>
+    <p class="hint">Link tải được giấu trên server, chỉ hiện sau khi người dùng vượt đủ link và nhập đủ mã xác minh. Trang người dùng: <b>/app</b></p>
   </section>
 
   <section class="card" id="ipcard">
@@ -377,7 +409,7 @@ async function load() {
   const d = await api('/api/admin/keys');
   if (!d.ok) return;
   all = d.keys; maxResets = d.maxResets; freeze = d.freeze; render();
-  loadStock(); loadIps();
+  loadStock(); loadApps(); loadIps();
 }
 async function enter() { $('login').hidden = true; $('app').hidden = false; await load(); }
 
@@ -445,14 +477,14 @@ $('btnCreate').onclick = async () => {
 
 /* ===== Kho key ===== */
 let stock = [], openPanel = {}, editId = '', sImage = '';
-const REASON = { fast: 'Vượt quá nhanh', badk: 'Sai mã link', ua: 'Đổi trình duyệt', admin: 'Admin chặn' };
+const REASON = { fast: 'Vượt quá nhanh', badk: 'Sai mã link', ua: 'Đổi trình duyệt', badcode: 'Nhập sai mã xác minh nhiều lần', admin: 'Admin chặn' };
 
 function setPrev() {
   const p = $('sPrev');
   if (sImage) { p.style.backgroundImage = 'url("' + sImage.replace(/"/g, '%22') + '")'; p.textContent = ''; }
   else { p.style.backgroundImage = ''; p.textContent = 'Chưa có ảnh'; }
 }
-function resizeImage(file) {
+function resizeImage(file, wide) {
   return new Promise((resolve, reject) => {
     const fr = new FileReader();
     fr.onerror = () => reject(new Error('Không đọc được ảnh'));
@@ -460,10 +492,17 @@ function resizeImage(file) {
       const img = new Image();
       img.onerror = () => reject(new Error('File không phải ảnh'));
       img.onload = () => {
-        const max = 640, sc = Math.min(1, max / Math.max(img.width, img.height));
         const c = document.createElement('canvas');
-        c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        if (wide) {
+          // ảnh ngang 16:9: phóng ảnh phủ kín khung 640x360 rồi cắt phần giữa
+          c.width = 640; c.height = 360;
+          const k = Math.max(640 / img.width, 360 / img.height), w = img.width * k, h = img.height * k;
+          c.getContext('2d').drawImage(img, (640 - w) / 2, (360 - h) / 2, w, h);
+        } else {
+          const max = 640, sc = Math.min(1, max / Math.max(img.width, img.height));
+          c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        }
         let q = 0.82, out = c.toDataURL('image/jpeg', q);
         while (out.length > 300000 && q > 0.4) { q -= 0.1; out = c.toDataURL('image/jpeg', q); }
         resolve(out);
@@ -568,12 +607,74 @@ async function loadStock() {
   stock = d.items; renderStock();
 }
 
+/* ===== Kho app (trang tải app) ===== */
+let appItems = [], aEditId = '', aImage = '';
+function setAPrev() {
+  const p = $('aPrev');
+  if (aImage) { p.style.backgroundImage = 'url("' + aImage.replace(/"/g, '%22') + '")'; p.textContent = ''; }
+  else { p.style.backgroundImage = ''; p.textContent = 'Chưa có ảnh'; }
+}
+$('aPick').onclick = () => $('aFile').click();
+$('aFile').onchange = async () => {
+  const f = $('aFile').files[0]; $('aFile').value = '';
+  if (!f) return;
+  try { aImage = await resizeImage(f, true); setAPrev(); } catch (e) { alert(e.message); }
+};
+$('aClear').onclick = () => { aImage = ''; setAPrev(); };
+function resetAppForm() {
+  aEditId = ''; aImage = ''; $('aName').value = ''; $('aDesc').value = ''; $('aDl').value = ''; $('aSteps').value = '3';
+  $('aSave').textContent = 'Tạo app'; $('aCancel').hidden = true; setAPrev();
+}
+$('aCancel').onclick = resetAppForm;
+$('aSave').onclick = async () => {
+  const btn = $('aSave'); btn.disabled = true;
+  try {
+    const d = await api('/api/admin/app/save', { id: aEditId, name: $('aName').value, desc: $('aDesc').value, dl: $('aDl').value, steps: parseInt($('aSteps').value, 10), image: aImage });
+    if (!d.ok) return alert(d.message || 'Lỗi');
+    toast(aEditId ? 'Đã lưu thay đổi' : 'Đã tạo app');
+    resetAppForm(); loadApps();
+  } finally { btn.disabled = false; }
+};
+function renderApps() {
+  const box = $('appList'); box.textContent = '';
+  if (!appItems.length) { box.appendChild(el('div', 'empty', 'Chưa có app nào. Tạo app ở trên.')); return; }
+  appItems.forEach((it) => {
+    const card = el('div', 'sitem');
+    const head = el('div', 'shead');
+    const th = el('div', 'thumb wide'); if (it.image) th.style.backgroundImage = 'url("' + it.image.replace(/"/g, '%22') + '")';
+    const tx = el('div', 'tx'); tx.append(el('b', '', it.name), el('small', '', 'Vượt ' + it.steps + ' link · ' + (it.downloads || 0) + ' lượt tải'));
+    head.append(th, tx);
+    card.appendChild(head);
+    if (it.desc) card.appendChild(el('p', 'sdesc', it.desc));
+    card.appendChild(el('p', 'sdesc', 'Link tải: ' + it.dl));
+    const acts = el('div', 'acts'); acts.style.marginTop = '12px';
+    const mk = (text, cls, fn) => { const b = el('button', cls, text); b.onclick = fn; acts.appendChild(b); };
+    mk('Chép link tải', '', () => copy(it.dl));
+    mk('Sửa', '', () => {
+      aEditId = it.id; aImage = it.image || ''; $('aName').value = it.name; $('aDesc').value = it.desc; $('aDl').value = it.dl || ''; $('aSteps').value = String(it.steps);
+      $('aSave').textContent = 'Lưu thay đổi'; $('aCancel').hidden = false; setAPrev();
+      $('khoapp').scrollIntoView({ behavior: 'smooth' }); $('aName').focus();
+    });
+    mk('Xóa app', 'a-del', async () => {
+      if (!confirm('Xóa app "' + it.name + '"?')) return;
+      const d = await api('/api/admin/app/delete', { id: it.id }); if (!d.ok) alert(d.message || 'Lỗi'); loadApps();
+    });
+    card.appendChild(acts);
+    box.appendChild(card);
+  });
+}
+async function loadApps() {
+  const d = await api('/api/admin/app/list', {});
+  if (!d.ok) return;
+  appItems = d.items; renderApps();
+}
+
 /* ===== IP bị chặn ===== */
 async function loadIps() {
   const d = await api('/api/admin/ips', {});
   if (!d.ok) return;
   const box = $('ipList'); box.textContent = '';
-  $('ipHint').textContent = 'Tự chặn khi đủ ' + d.limit + ' điểm vi phạm trong 1 giờ: vượt quá nhanh = 1 điểm, đổi trình duyệt = 1 điểm, sai mã link = 2 điểm. IP chung của mạng di động có thể bị chặn nhầm, nếu vậy hãy mở chặn.';
+  $('ipHint').textContent = 'Tự chặn khi đủ ' + d.limit + ' điểm vi phạm trong 1 giờ: vượt quá nhanh = 1 điểm, đổi trình duyệt = 1 điểm, nhập sai mã xác minh nhiều lần = 1 điểm, sai mã link = 2 điểm. IP chung của mạng di động có thể bị chặn nhầm, nếu vậy hãy mở chặn.';
   if (!d.ips.length) { box.appendChild(el('div', 'empty', 'Chưa có IP nào bị chặn.')); return; }
   d.ips.forEach((x) => {
     const card = el('div', 'item');
