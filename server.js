@@ -87,7 +87,10 @@ async function getFreeze() {
 
 const app = express();
 app.set('trust proxy', 1);
-app.use((req, res, next) => express.json({ limit: req.path.startsWith('/api/admin/stock') ? '1mb' : '10kb' })(req, res, next));
+app.use((req, res, next) => {
+  const big = req.path.startsWith('/api/admin/stock') || req.path.startsWith('/api/admin/app');
+  return express.json({ limit: big ? '1mb' : '10kb' })(req, res, next);
+});
 
 // Trang web: tự tìm file trong thư mục public, nếu không có thì tìm ngay thư mục ngoài cùng
 function pageFile(name) {
