@@ -521,8 +521,8 @@ const GTRAFFIC_KEY = process.env.GTRAFFIC_API_KEY || '5a7ad6cc7a5d458c9a0140ceeb
 const GTRAFFIC_SHORT_BASE = (process.env.GTRAFFIC_SHORT_BASE || 'https://gtraffic.io').replace(/\/+$/, '');
 const GTRAFFIC_TEMPLATES = Array.from(new Set([
   process.env.GTRAFFIC_API_URL,
-  'https://dr-manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=' + GTRAFFIC_KEY + '&url={url}',
-  'https://manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=' + GTRAFFIC_KEY + '&url={url}',
+  'https://manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=5a7ad6cc7a5d458c9a0140ceeba45f60&url=https://google.com' + GTRAFFIC_KEY + '&url={url}',
+  'https://manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=5a7ad6cc7a5d458c9a0140ceeba45f60&url=https://google.com' + GTRAFFIC_KEY + '&url={url}',
 ].filter(Boolean)));
 
 const FETCH_HEADERS = {
