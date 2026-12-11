@@ -519,7 +519,9 @@ async function createFreeKey(duration, note, now) {
 // Biến môi trường (tùy chọn): GTRAFFIC_API_KEY, GTRAFFIC_API_URL (có {url}), GTRAFFIC_SHORT_BASE (mặc định https://gtraffic.io)
 const GTRAFFIC_KEY = process.env.GTRAFFIC_API_KEY || '5a7ad6cc7a5d458c9a0140ceeba45f60';
 const GTRAFFIC_SHORT_BASE = (process.env.GTRAFFIC_SHORT_BASE || 'https://gtraffic.io').replace(/\/+$/, '');
+// GTRAFFIC_RELAY_URL: địa chỉ Cloudflare Worker trung gian (có {url}), dùng khi gtraffic chặn IP của Render.
 const GTRAFFIC_TEMPLATES = Array.from(new Set([
+  process.env.GTRAFFIC_RELAY_URL,
   process.env.GTRAFFIC_API_URL,
   'https://manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=' + GTRAFFIC_KEY + '&url={url}',
   'https://dr-manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=' + GTRAFFIC_KEY + '&url={url}',
