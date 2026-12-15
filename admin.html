@@ -216,6 +216,8 @@
           <input type="file" id="sFile" accept="image/*" hidden>
         </div>
       </div>
+      <div class="full"><label for="sFixed">Key mặc định (không bắt buộc)</label><input id="sFixed" maxlength="200" placeholder="Điền 1 key = loại này không bao giờ hết, ai vượt xong cũng nhận key này" autocomplete="off"></div>
+      <div class="full"><label for="sShow">Số key hiển thị cho người dùng (giả)</label><input id="sShow" type="number" inputmode="numeric" min="0" placeholder="Để trống = hiện số key thật trong kho" autocomplete="off"></div>
       <div class="full"><label for="sSteps">Số link phải vượt</label>
         <select id="sSteps"><option value="1">1 link</option><option value="2">2 link</option><option value="3">3 link</option><option value="4" selected>4 link</option><option value="5">5 link</option><option value="6">6 link</option></select>
       </div>
@@ -226,7 +228,7 @@
     </div>
     <h2 style="margin:22px 0 12px">Kho hiện có</h2>
     <div id="stockList"></div>
-    <p class="hint">Đã có sẵn loại <b>Key vĩnh viễn</b> (mặc định), chỉ cần bấm "Nhập kho". Bấm "Nhập kho" rồi dán key, mỗi dòng một key. Ai vượt đủ link sẽ nhận 1 key đầu kho và key đó tự bị xóa khỏi kho. Trang người dùng: <b>/get5</b></p>
+    <p class="hint">Loại có <b>key mặc định</b> thì không cần nhập kho, ai vượt đủ cũng nhận đúng key đó. Còn lại thì bấm "Nhập kho" rồi dán key, mỗi dòng một key. Ai vượt đủ link sẽ nhận 1 key đầu kho và key đó tự bị xóa khỏi kho. Trang người dùng: <b>/get5</b></p>
   </section>
 
   <section class="card" id="khoapp">
@@ -520,14 +522,14 @@ $('sFile').onchange = async () => {
 };
 $('sClear').onclick = () => { sImage = ''; setPrev(); };
 function resetForm() {
-  editId = ''; sImage = ''; $('sName').value = ''; $('sDesc').value = ''; $('sDl').value = ''; $('sSteps').value = '4';
+  editId = ''; sImage = ''; $('sName').value = ''; $('sDesc').value = ''; $('sDl').value = ''; $('sFixed').value = ''; $('sShow').value = ''; $('sSteps').value = '4';
   $('btnSave').textContent = 'Tạo loại key'; $('btnCancel').hidden = true; setPrev();
 }
 $('btnCancel').onclick = resetForm;
 $('btnSave').onclick = async () => {
   const btn = $('btnSave'); btn.disabled = true;
   try {
-    const d = await api('/api/admin/stock/save', { id: editId, name: $('sName').value, desc: $('sDesc').value, dl: $('sDl').value, steps: parseInt($('sSteps').value, 10), image: sImage });
+    const d = await api('/api/admin/stock/save', { id: editId, name: $('sName').value, desc: $('sDesc').value, dl: $('sDl').value, steps: parseInt($('sSteps').value, 10), image: sImage, fixedKey: $('sFixed').value, showCount: $('sShow').value });
     if (!d.ok) return alert(d.message || 'Lỗi');
     toast(editId ? 'Đã lưu thay đổi' : 'Đã tạo loại key');
     if (!editId) openPanel[d.id] = 'import';
@@ -542,7 +544,7 @@ function renderStock() {
     const card = el('div', 'sitem');
     const head = el('div', 'shead');
     const th = el('div', 'thumb'); if (it.image) th.style.backgroundImage = 'url("' + it.image.replace(/"/g, '%22') + '")';
-    const tx = el('div', 'tx'); tx.append(el('b', '', it.name), el('small', '', (it.fixed ? 'Mặc định · ' : '') + 'Vượt ' + it.steps + ' link · Còn ' + it.count + ' key'));
+    const tx = el('div', 'tx'); tx.append(el('b', '', it.name), el('small', '', 'Vượt ' + it.steps + ' link · ' + (it.fixed ? 'Key mặc định (không hết)' : 'Kho thật còn ' + it.count + ' key') + (it.showCount !== '' ? ' · Người dùng thấy ' + it.showCount : '')));
     head.append(th, tx);
     card.appendChild(head);
     if (it.desc) card.appendChild(el('p', 'sdesc', it.desc));
@@ -554,11 +556,11 @@ function renderStock() {
     mk('Nhập kho', 'a-ice', () => toggle('import'));
     mk('Xem kho (' + it.count + ')', '', () => toggle('view'));
     mk('Sửa', '', () => {
-      editId = it.id; sImage = it.image || ''; $('sName').value = it.name; $('sDesc').value = it.desc; $('sDl').value = it.dl || ''; $('sSteps').value = String(it.steps);
+      editId = it.id; sImage = it.image || ''; $('sName').value = it.name; $('sDesc').value = it.desc; $('sDl').value = it.dl || ''; $('sFixed').value = it.fixedKey || ''; $('sShow').value = it.showCount === '' ? '' : String(it.showCount); $('sSteps').value = String(it.steps);
       $('btnSave').textContent = 'Lưu thay đổi'; $('btnCancel').hidden = false; setPrev();
       $('kho').scrollIntoView({ behavior: 'smooth' }); $('sName').focus();
     });
-    if (!it.fixed) mk('Xóa loại', 'a-del', async () => {
+    mk('Xóa loại', 'a-del', async () => {
       if (!confirm('Xóa loại "' + it.name + '" và ' + it.count + ' key trong kho?')) return;
       const d = await api('/api/admin/stock/delete', { id: it.id }); if (!d.ok) alert(d.message || 'Lỗi'); loadStock();
     });

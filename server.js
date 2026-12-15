@@ -718,7 +718,7 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
       if (!validStockId(sid)) return res.json({ ok: false, message: 'Loại key không hợp lệ.' });
       const sv = (await db.ref('stock/' + sid).once('value')).val();
       if (!sv) return res.json({ ok: false, message: 'Loại key không tồn tại.' });
-      if (!stockCount(sv)) return res.json({ ok: false, message: 'Loại key này đã hết, vui lòng quay lại sau.' });
+      if (!sv.fixedKey && !stockCount(sv)) return res.json({ ok: false, message: 'Loại key này đã hết, vui lòng quay lại sau.' });
       plan = { steps: Math.min(Math.max(parseInt(sv.steps, 10) || 1, 1), MAX_STOCK_STEPS), duration: null };
       stock = { id: sid, name: String(sv.name || '').slice(0, 60) };
     } else if (req.body.app) {
@@ -758,19 +758,19 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
 
 // ===== KHO KEY: admin nhập key sẵn vào kho, ai vượt xong thì lấy 1 key và key đó bị xóa khỏi kho =====
 const MAX_STOCK_STEPS = 6;
-// Loại key mặc định: "Key vĩnh viễn" luôn có sẵn, admin chỉ cần nhập kho (vẫn sửa tên/ảnh/số link được, không xóa được loại này)
-const DEFAULT_STOCK_ID = 'vinhvien';
-async function ensureDefaultStock() {
-  try {
-    await db.ref('stock/' + DEFAULT_STOCK_ID).transaction((cur) => cur || {
-      name: 'Key vĩnh viễn', desc: 'Key dùng vĩnh viễn, không hết hạn.', steps: 4, image: '', dl: '', createdAt: 1,
-    });
-  } catch (e) { console.error('DEFAULT STOCK ERROR:', e); }
-}
-const validStockId = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(id);
-const stockCount = (v) => Object.keys((v && v.keys) || {}).length;
-function stockPublic(id, v) {
-  return { id, fixed: id === DEFAULT_STOCK_ID, name: v.name || '', desc: v.desc || '', dl: v.dl || '', image: v.image || '', steps: v.steps || 1, count: stockCount(v), createdAt: v.createdAt || 0 };
+const hasShow = (v) => v && v.showCount !== undefined && v.showCount !== null && v.showCount !== '' && Number(v.showCount) >= 0;
+function stockPublic(id, v, forUser) {
+  const real = stockCount(v);
+  const fixed = !!v.fixedKey; // key mặc định: 1 key dùng chung, không bao giờ hết
+  // Người dùng thấy số key do admin đặt (hiển thị giả). Kho thường hết key thật thì báo hết; key mặc định thì không hết.
+  let shown = real;
+  if (forUser) {
+    if (fixed) shown = hasShow(v) ? Math.floor(Number(v.showCount)) : 999;
+    else if (hasShow(v) && real > 0) shown = Math.floor(Number(v.showCount));
+  }
+  const o = { id, fixed, name: v.name || '', desc: v.desc || '', dl: v.dl || '', image: v.image || '', steps: v.steps || 1, count: shown, real, showCount: hasShow(v) ? Math.floor(Number(v.showCount)) : '', createdAt: v.createdAt || 0 };
+  if (!forUser) o.fixedKey = v.fixedKey || '';
+  return o;
 }
 async function popStockKey(id) {
   let picked = null;
@@ -788,10 +788,9 @@ async function popStockKey(id) {
 // Danh sách loại key cho trang get key (không lộ key)
 app.get('/api/gate/stock', async (req, res) => {
   try {
-    await ensureDefaultStock();
     const snap = await db.ref('stock').once('value');
     const items = [];
-    snap.forEach((c) => { const v = c.val(); if (v && v.name) items.push(stockPublic(c.key, v)); });
+    snap.forEach((c) => { const v = c.val(); if (v && v.name) items.push(stockPublic(c.key, v, true)); });
     items.sort((a, b) => a.createdAt - b.createdAt);
     res.json({ ok: true, items, configured: !!SHORTENER_API_URL });
   } catch (e) {
@@ -817,7 +816,6 @@ function cleanImage(img) {
 }
 app.post('/api/admin/stock/list', adminAuth, async (req, res) => {
   try {
-    await ensureDefaultStock();
     const snap = await db.ref('stock').once('value');
     const items = [];
     snap.forEach((c) => {
@@ -841,13 +839,19 @@ app.post('/api/admin/stock/save', adminAuth, async (req, res) => {
     if (!(steps >= 1 && steps <= MAX_STOCK_STEPS)) return res.json({ ok: false, message: 'Số link vượt từ 1 đến ' + MAX_STOCK_STEPS });
     if (image === null) return res.json({ ok: false, message: 'Ảnh không hợp lệ (dùng ảnh tải lên hoặc link https)' });
     if (dl === null) return res.json({ ok: false, message: 'Link tải phải bắt đầu bằng http:// hoặc https://' });
+    const rawShow = String(req.body.showCount === undefined ? '' : req.body.showCount).trim();
+    const showCount = rawShow === '' ? null : parseInt(rawShow, 10);
+    if (showCount !== null && !(showCount >= 0 && showCount <= 99999999)) return res.json({ ok: false, message: 'Số key hiển thị phải từ 0 trở lên (để trống = hiện số key thật)' });
+    const fixedKey = String(req.body.fixedKey || '').trim();
+    if (fixedKey.length > 200) return res.json({ ok: false, message: 'Key mặc định quá dài (tối đa 200 ký tự)' });
     let id = String(req.body.id || '');
+    const data = { name, desc, steps, image, dl, showCount, fixedKey: fixedKey || null };
     if (id) {
       if (!validStockId(id) || !(await db.ref('stock/' + id).once('value')).exists()) return res.json({ ok: false, message: 'Không tìm thấy loại key' });
-      await db.ref('stock/' + id).update({ name, desc, steps, image, dl });
+      await db.ref('stock/' + id).update(data);
     } else {
       id = 's' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
-      await db.ref('stock/' + id).set({ name, desc, steps, image, dl, createdAt: Date.now() });
+      await db.ref('stock/' + id).set(Object.assign({ createdAt: Date.now() }, data));
     }
     res.json({ ok: true, id });
   } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
@@ -894,7 +898,6 @@ app.post('/api/admin/stock/clear', adminAuth, async (req, res) => {
 app.post('/api/admin/stock/delete', adminAuth, async (req, res) => {
   const id = String(req.body.id || '');
   if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
-  if (id === DEFAULT_STOCK_ID) return res.json({ ok: false, message: 'Đây là loại key mặc định, không xóa được. Muốn dọn thì bấm "Xóa sạch kho".' });
   await db.ref('stock/' + id).remove();
   res.json({ ok: true });
 });
@@ -1099,7 +1102,9 @@ app.post('/api/gate/finish', rateLimit(20, 60 * 1000), async (req, res) => {
     if (result.stockId) {
       // Kho key: lấy 1 key ra khỏi kho, người sau không nhận lại được key này
       try {
-        const picked = await popStockKey(result.stockId);
+        const fixedKey = (await db.ref('stock/' + result.stockId + '/fixedKey').once('value')).val();
+        // Key mặc định: ai vượt xong cũng nhận đúng key này, không bị trừ khỏi kho
+        const picked = fixedKey ? String(fixedKey) : await popStockKey(result.stockId);
         if (!picked) {
           await db.ref('sessions/' + t).update({ used: false, key: null });
           return res.json({ ok: false, message: 'Kho đã hết key, vui lòng quay lại sau.' });
