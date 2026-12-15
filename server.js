@@ -758,6 +758,8 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
 
 // ===== KHO KEY: admin nhập key sẵn vào kho, ai vượt xong thì lấy 1 key và key đó bị xóa khỏi kho =====
 const MAX_STOCK_STEPS = 6;
+const validStockId = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(id);
+const stockCount = (v) => Object.keys((v && v.keys) || {}).length;
 const hasShow = (v) => v && v.showCount !== undefined && v.showCount !== null && v.showCount !== '' && Number(v.showCount) >= 0;
 function stockPublic(id, v, forUser) {
   const real = stockCount(v);
