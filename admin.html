@@ -226,7 +226,7 @@
     </div>
     <h2 style="margin:22px 0 12px">Kho hiện có</h2>
     <div id="stockList"></div>
-    <p class="hint">Bấm "Nhập kho" rồi dán key, mỗi dòng một key. Ai vượt đủ link sẽ nhận 1 key đầu kho và key đó tự bị xóa khỏi kho. Trang người dùng: <b>/get5</b></p>
+    <p class="hint">Đã có sẵn loại <b>Key vĩnh viễn</b> (mặc định), chỉ cần bấm "Nhập kho". Bấm "Nhập kho" rồi dán key, mỗi dòng một key. Ai vượt đủ link sẽ nhận 1 key đầu kho và key đó tự bị xóa khỏi kho. Trang người dùng: <b>/get5</b></p>
   </section>
 
   <section class="card" id="khoapp">
@@ -542,7 +542,7 @@ function renderStock() {
     const card = el('div', 'sitem');
     const head = el('div', 'shead');
     const th = el('div', 'thumb'); if (it.image) th.style.backgroundImage = 'url("' + it.image.replace(/"/g, '%22') + '")';
-    const tx = el('div', 'tx'); tx.append(el('b', '', it.name), el('small', '', 'Vượt ' + it.steps + ' link · Còn ' + it.count + ' key'));
+    const tx = el('div', 'tx'); tx.append(el('b', '', it.name), el('small', '', (it.fixed ? 'Mặc định · ' : '') + 'Vượt ' + it.steps + ' link · Còn ' + it.count + ' key'));
     head.append(th, tx);
     card.appendChild(head);
     if (it.desc) card.appendChild(el('p', 'sdesc', it.desc));
@@ -558,7 +558,7 @@ function renderStock() {
       $('btnSave').textContent = 'Lưu thay đổi'; $('btnCancel').hidden = false; setPrev();
       $('kho').scrollIntoView({ behavior: 'smooth' }); $('sName').focus();
     });
-    mk('Xóa loại', 'a-del', async () => {
+    if (!it.fixed) mk('Xóa loại', 'a-del', async () => {
       if (!confirm('Xóa loại "' + it.name + '" và ' + it.count + ' key trong kho?')) return;
       const d = await api('/api/admin/stock/delete', { id: it.id }); if (!d.ok) alert(d.message || 'Lỗi'); loadStock();
     });

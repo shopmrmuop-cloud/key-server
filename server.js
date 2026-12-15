@@ -758,10 +758,19 @@ app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
 
 // ===== KHO KEY: admin nhập key sẵn vào kho, ai vượt xong thì lấy 1 key và key đó bị xóa khỏi kho =====
 const MAX_STOCK_STEPS = 6;
+// Loại key mặc định: "Key vĩnh viễn" luôn có sẵn, admin chỉ cần nhập kho (vẫn sửa tên/ảnh/số link được, không xóa được loại này)
+const DEFAULT_STOCK_ID = 'vinhvien';
+async function ensureDefaultStock() {
+  try {
+    await db.ref('stock/' + DEFAULT_STOCK_ID).transaction((cur) => cur || {
+      name: 'Key vĩnh viễn', desc: 'Key dùng vĩnh viễn, không hết hạn.', steps: 4, image: '', dl: '', createdAt: 1,
+    });
+  } catch (e) { console.error('DEFAULT STOCK ERROR:', e); }
+}
 const validStockId = (id) => /^[A-Za-z0-9_-]{1,40}$/.test(id);
 const stockCount = (v) => Object.keys((v && v.keys) || {}).length;
 function stockPublic(id, v) {
-  return { id, name: v.name || '', desc: v.desc || '', dl: v.dl || '', image: v.image || '', steps: v.steps || 1, count: stockCount(v), createdAt: v.createdAt || 0 };
+  return { id, fixed: id === DEFAULT_STOCK_ID, name: v.name || '', desc: v.desc || '', dl: v.dl || '', image: v.image || '', steps: v.steps || 1, count: stockCount(v), createdAt: v.createdAt || 0 };
 }
 async function popStockKey(id) {
   let picked = null;
@@ -779,6 +788,7 @@ async function popStockKey(id) {
 // Danh sách loại key cho trang get key (không lộ key)
 app.get('/api/gate/stock', async (req, res) => {
   try {
+    await ensureDefaultStock();
     const snap = await db.ref('stock').once('value');
     const items = [];
     snap.forEach((c) => { const v = c.val(); if (v && v.name) items.push(stockPublic(c.key, v)); });
@@ -807,6 +817,7 @@ function cleanImage(img) {
 }
 app.post('/api/admin/stock/list', adminAuth, async (req, res) => {
   try {
+    await ensureDefaultStock();
     const snap = await db.ref('stock').once('value');
     const items = [];
     snap.forEach((c) => {
@@ -883,6 +894,7 @@ app.post('/api/admin/stock/clear', adminAuth, async (req, res) => {
 app.post('/api/admin/stock/delete', adminAuth, async (req, res) => {
   const id = String(req.body.id || '');
   if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
+  if (id === DEFAULT_STOCK_ID) return res.json({ ok: false, message: 'Đây là loại key mặc định, không xóa được. Muốn dọn thì bấm "Xóa sạch kho".' });
   await db.ref('stock/' + id).remove();
   res.json({ ok: true });
 });
