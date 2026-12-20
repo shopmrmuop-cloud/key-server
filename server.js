@@ -88,7 +88,7 @@ async function getFreeze() {
 const app = express();
 app.set('trust proxy', 1);
 app.use((req, res, next) => {
-  const big = req.path.startsWith('/api/admin/stock') || req.path.startsWith('/api/admin/app');
+  const big = req.path.startsWith('/api/admin/stock') || req.path.startsWith('/api/admin/shop');
   return express.json({ limit: big ? '1mb' : '10kb' })(req, res, next);
 });
 
@@ -101,8 +101,8 @@ app.get('/', (req, res) => res.sendFile(pageFile('index.html')));
 app.get('/index.html', (req, res) => res.sendFile(pageFile('index.html')));
 app.get(['/get', '/get.html'], (req, res) => res.sendFile(pageFile('get.html')));
 app.get(['/claim', '/claim.html'], (req, res) => res.sendFile(pageFile('claim.html')));
-app.get(['/get5', '/get5.html'], (req, res) => res.sendFile(pageFile('get5.html')));
-app.get(['/app', '/app.html'], (req, res) => res.sendFile(pageFile('app.html')));
+// Link cũ của trang get key 2 chuyển về trang get key chung
+app.get(['/get5', '/get5.html'], (req, res) => res.redirect(301, '/get'));
 app.get('/admin.html', (req, res) => res.sendFile(pageFile('admin.html')));
 
 // Rate limit đơn giản theo IP
@@ -462,29 +462,20 @@ app.post('/api/admin/extend-all', adminAuth, async (req, res) => {
   }
 });
 
-// ===== Lấy key miễn phí =====
-// Các gói (mỗi key 1 thiết bị):
-//   vượt 1 link -> key 3 giờ | vượt 2 link -> key 6 giờ | vượt 4 link -> key 1 ngày
-// Luồng vượt link: /get -> bấm "Tạo link" ở ô 1 -> vượt link rút gọn -> /claim hiện MÃ XÁC MINH -> quay lại /get nhập mã vào ô 1
-//   -> lặp lại cho các ô sau -> đủ mã thì nhận key (hoặc link tải app ở trang /app).
+// ===== Lấy key miễn phí (vượt link) =====
+// Luồng: /get -> chọn web vượt link (Link4m / Gtraffic) -> chọn loại key trong kho -> bấm "Tạo link" ở ô 1
+//   -> vượt link rút gọn -> /claim hiện MÃ XÁC MINH -> quay lại /get nhập mã vào ô 1 -> lặp lại cho các ô sau
+//   -> đủ mã thì nhận 1 key trong kho (key đó bị xóa khỏi kho).
 // Biến môi trường (tùy chọn):
 //   SHORTENER_API_URL  : URL API của web rút gọn, có chỗ {url}
 //   SITE_URL           : link web của bạn
-//   FREE_KEY_DEVICES   : số thiết bị của key lấy miễn phí (mặc định 1)
 //   MIN_SECONDS        : số giây tối thiểu mỗi lần vượt link (mặc định 25)
 //   STRICT_IP          : 1 = bắt buộc cùng IP lúc bấm và lúc nhận key (mặc định tắt)
 const SHORTENER_API_URL = process.env.SHORTENER_API_URL || 'https://link4m.co/api-shorten/v2?api=6a41f075234afd17497b7953&url={url}';
 const SITE_URL = (process.env.SITE_URL || 'https://key-server-p865.onrender.com').replace(/\/+$/, '');
-const FREE_KEY_DEVICES = Math.max(parseInt(process.env.FREE_KEY_DEVICES || '1', 10) || 1, 1);
 const MIN_SECONDS = parseInt(process.env.MIN_SECONDS || '25', 10);
 const STRICT_IP = process.env.STRICT_IP === '1';
 const SESSION_TTL = 3 * H;
-const PLANS = {
-  '1': { steps: 1, duration: '3h' },
-  '2': { steps: 2, duration: '6h' },
-  '4': { steps: 4, duration: '1d' },
-  'k5': { steps: 4, duration: '5m' },
-};
 
 function sha(s) {
   return crypto.createHash('sha256').update(String(s) + ADMIN_PASSWORD).digest('hex').slice(0, 32);
@@ -499,19 +490,6 @@ function clientIp(req) {
 function siteBase(req) {
   return SITE_URL || (req.protocol + '://' + req.get('host'));
 }
-async function createFreeKey(duration, note, now) {
-  const key = genKey();
-  await db.ref('keys/' + key).set({
-    duration,
-    maxDevices: FREE_KEY_DEVICES,
-    note,
-    status: 'active',
-    createdAt: now,
-    resetCount: 0,
-  });
-  return key;
-}
-
 // ===== Gọi API web rút gọn =====
 // - Link4m: trả JSON có shortenedUrl.
 // - Gtraffic: trả { id, url, remaining }. "url" trong kết quả là link GỐC, link rút gọn phải ghép = GTRAFFIC_SHORT_BASE + "/" + id
@@ -672,8 +650,6 @@ app.get('/api/gate/info', (req, res) => {
   res.json({
     ok: true,
     configured: !!SHORTENER_API_URL,
-    plans: PLANS,
-    devices: FREE_KEY_DEVICES,
   });
 });
 
@@ -682,7 +658,7 @@ app.get('/api/gate/info', (req, res) => {
 // 2) /link    : tạo link vượt thứ i (phải xác minh xong link i-1).
 // 3) Người dùng vượt xong -> trang /claim?t&i&k hiện MÃ XÁC MINH (6 ký tự).
 // 4) /verify  : nhập mã vào ô i.
-// 5) /finish  : đủ N mã -> nhận key (hoặc link tải app).
+// 5) /finish  : đủ N mã -> nhận key trong kho.
 const MAX_BAD_CODE = 6; // nhập sai mã quá số lần này thì phải tạo lại link
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const validT = (t) => /^[a-f0-9]{32}$/.test(t);
@@ -708,48 +684,30 @@ async function strikeReply(req, res, base, points, why) {
   return res.json(base);
 }
 
-// Bắt đầu: {plan: "1"|"2"|"4"|"k5"} hoặc {stock: id} hoặc {app: id}, ret (trang để quay lại)
+// Bắt đầu: {stock: id}, ret (trang để quay lại)
 app.post('/api/gate/start', rateLimit(15, 60 * 1000), async (req, res) => {
   try {
     if (!SHORTENER_API_URL) return res.json({ ok: false, message: 'Admin chưa cài link vượt (SHORTENER_API_URL).' });
-    let plan = null, stock = null, appItem = null;
-    if (req.body.stock) {
-      const sid = String(req.body.stock);
-      if (!validStockId(sid)) return res.json({ ok: false, message: 'Loại key không hợp lệ.' });
-      const sv = (await db.ref('stock/' + sid).once('value')).val();
-      if (!sv) return res.json({ ok: false, message: 'Loại key không tồn tại.' });
-      if (!sv.fixedKey && !stockCount(sv)) return res.json({ ok: false, message: 'Loại key này đã hết, vui lòng quay lại sau.' });
-      plan = { steps: Math.min(Math.max(parseInt(sv.steps, 10) || 1, 1), MAX_STOCK_STEPS), duration: null };
-      stock = { id: sid, name: String(sv.name || '').slice(0, 60) };
-    } else if (req.body.app) {
-      const aid = String(req.body.app);
-      if (!validStockId(aid)) return res.json({ ok: false, message: 'App không hợp lệ.' });
-      const av = (await db.ref('apps/' + aid).once('value')).val();
-      if (!av || !av.name) return res.json({ ok: false, message: 'App không tồn tại.' });
-      if (!av.dl) return res.json({ ok: false, message: 'App này chưa có link tải, vui lòng quay lại sau.' });
-      plan = { steps: Math.min(Math.max(parseInt(av.steps, 10) || 1, 1), MAX_STOCK_STEPS), duration: null };
-      appItem = { id: aid, name: String(av.name || '').slice(0, 60) };
-    } else {
-      plan = PLANS[String(req.body.plan)];
-    }
-    if (!plan) return res.json({ ok: false, message: 'Gói không hợp lệ.' });
+    const sid = String(req.body.stock || '');
+    if (!validStockId(sid)) return res.json({ ok: false, message: 'Loại key không hợp lệ.' });
+    const sv = (await db.ref('stock/' + sid).once('value')).val();
+    if (!sv || !sv.name) return res.json({ ok: false, message: 'Loại key không tồn tại.' });
+    if (!stockCount(sv)) return res.json({ ok: false, message: 'Loại key này đã hết, vui lòng quay lại sau.' });
+    const steps = Math.min(Math.max(parseInt(sv.steps, 10) || 1, 1), MAX_STOCK_STEPS);
+    const name = String(sv.name || '').slice(0, 60);
     const token = crypto.randomBytes(16).toString('hex');
-    const now = Date.now();
     const ret = cleanLink(req.body.ret) || '';
     await db.ref('sessions/' + token).set({
-      createdAt: now,
-      steps: plan.steps,
-      duration: plan.duration,
-      stockId: stock ? stock.id : null,
-      stockName: stock ? stock.name : null,
-      appId: appItem ? appItem.id : null,
-      appName: appItem ? appItem.name : null,
+      createdAt: Date.now(),
+      steps,
+      stockId: sid,
+      stockName: name,
       ret,
       ipHash: sha(clientIp(req)),
       uaHash: sha(req.get('user-agent') || ''),
       used: false,
     });
-    res.json({ ok: true, t: token, steps: plan.steps, name: stock ? stock.name : appItem ? appItem.name : null });
+    res.json({ ok: true, t: token, steps, name });
   } catch (e) {
     console.error('GATE START ERROR:', e);
     res.status(500).json({ ok: false, message: 'Lỗi server' });
@@ -763,20 +721,14 @@ const stockCount = (v) => Object.keys((v && v.keys) || {}).length;
 const hasShow = (v) => v && v.showCount !== undefined && v.showCount !== null && v.showCount !== '' && Number(v.showCount) >= 0;
 function stockPublic(id, v, forUser) {
   const real = stockCount(v);
-  const fixed = !!v.fixedKey; // key mặc định: 1 key dùng chung, không bao giờ hết
-  // Người dùng thấy số key do admin đặt (hiển thị giả). Kho thường hết key thật thì báo hết; key mặc định thì không hết.
-  let shown = real;
-  if (forUser) {
-    if (fixed) shown = hasShow(v) ? Math.floor(Number(v.showCount)) : 999;
-    else if (hasShow(v) && real > 0) shown = Math.floor(Number(v.showCount));
-  }
-  const o = { id, fixed, name: v.name || '', desc: v.desc || '', dl: v.dl || '', image: v.image || '', steps: v.steps || 1, count: shown, real, showCount: hasShow(v) ? Math.floor(Number(v.showCount)) : '', createdAt: v.createdAt || 0 };
-  if (!forUser) o.fixedKey = v.fixedKey || '';
-  return o;
+  // Người dùng thấy số key do admin đặt (hiển thị giả); kho thật hết key thì luôn báo hết
+  const shown = forUser && hasShow(v) && real > 0 ? Math.floor(Number(v.showCount)) : real;
+  return { id, name: v.name || '', desc: v.desc || '', dl: v.dl || '', image: v.image || '', steps: v.steps || 1, count: shown, real, showCount: hasShow(v) ? Math.floor(Number(v.showCount)) : '', createdAt: v.createdAt || 0 };
 }
-async function popStockKey(id) {
+// Lấy 1 key đầu kho ra (base = 'stock' hoặc 'shop'); trả null nếu hết
+async function popKey(base, id) {
   let picked = null;
-  await db.ref('stock/' + id + '/keys').transaction((cur) => {
+  await db.ref(base + '/' + id + '/keys').transaction((cur) => {
     picked = null;
     if (!cur) return null;
     const first = Object.keys(cur).sort()[0];
@@ -844,10 +796,9 @@ app.post('/api/admin/stock/save', adminAuth, async (req, res) => {
     const rawShow = String(req.body.showCount === undefined ? '' : req.body.showCount).trim();
     const showCount = rawShow === '' ? null : parseInt(rawShow, 10);
     if (showCount !== null && !(showCount >= 0 && showCount <= 99999999)) return res.json({ ok: false, message: 'Số key hiển thị phải từ 0 trở lên (để trống = hiện số key thật)' });
-    const fixedKey = String(req.body.fixedKey || '').trim();
-    if (fixedKey.length > 200) return res.json({ ok: false, message: 'Key mặc định quá dài (tối đa 200 ký tự)' });
     let id = String(req.body.id || '');
-    const data = { name, desc, steps, image, dl, showCount, fixedKey: fixedKey || null };
+    // fixedKey: null để xóa "key mặc định" của bản cũ nếu còn sót trong dữ liệu
+    const data = { name, desc, steps, image, dl, showCount, fixedKey: null };
     if (id) {
       if (!validStockId(id) || !(await db.ref('stock/' + id).once('value')).exists()) return res.json({ ok: false, message: 'Không tìm thấy loại key' });
       await db.ref('stock/' + id).update(data);
@@ -858,50 +809,378 @@ app.post('/api/admin/stock/save', adminAuth, async (req, res) => {
     res.json({ ok: true, id });
   } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
 });
-app.post('/api/admin/stock/import', adminAuth, async (req, res) => {
-  try {
+
+// Nhập kho / xem / xóa key: dùng chung cho kho vượt link (stock) và kho bán key (shop)
+function keyStoreRoutes(base) {
+  app.post('/api/admin/' + base + '/import', adminAuth, async (req, res) => {
+    try {
+      const id = String(req.body.id || '');
+      if (!validStockId(id)) return res.json({ ok: false, message: 'Loại key không hợp lệ' });
+      const sv = (await db.ref(base + '/' + id).once('value')).val();
+      if (!sv) return res.json({ ok: false, message: 'Không tìm thấy loại key' });
+      const raw = Array.isArray(req.body.keys) ? req.body.keys : String(req.body.keys || '').split(/\r?\n/);
+      const have = new Set(Object.values(sv.keys || {}));
+      const add = [];
+      let dup = 0, bad = 0;
+      for (let line of raw) {
+        line = String(line).trim();
+        if (!line) continue;
+        if (line.length > 200) { bad++; continue; }
+        if (have.has(line)) { dup++; continue; }
+        have.add(line);
+        add.push(line);
+      }
+      if (add.length > 500) return res.json({ ok: false, message: 'Mỗi lần nhập tối đa 500 key' });
+      if (!add.length) return res.json({ ok: false, message: 'Không có key mới để nhập (trùng ' + dup + ', lỗi ' + bad + ')' });
+      const stamp = Date.now();
+      const updates = {};
+      add.forEach((k, i) => { updates['k' + stamp + '_' + String(i).padStart(4, '0')] = k; });
+      await db.ref(base + '/' + id + '/keys').update(updates);
+      res.json({ ok: true, added: add.length, dup, bad, total: stockCount(sv) + add.length });
+    } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
+  });
+  app.post('/api/admin/' + base + '/removekey', adminAuth, async (req, res) => {
+    const id = String(req.body.id || ''), kid = String(req.body.kid || '');
+    if (!validStockId(id) || !/^[A-Za-z0-9_]{1,60}$/.test(kid)) return res.json({ ok: false, message: 'Không hợp lệ' });
+    await db.ref(base + '/' + id + '/keys/' + kid).remove();
+    res.json({ ok: true });
+  });
+  app.post('/api/admin/' + base + '/clear', adminAuth, async (req, res) => {
     const id = String(req.body.id || '');
-    if (!validStockId(id)) return res.json({ ok: false, message: 'Loại key không hợp lệ' });
-    const sv = (await db.ref('stock/' + id).once('value')).val();
-    if (!sv) return res.json({ ok: false, message: 'Không tìm thấy loại key' });
-    const raw = Array.isArray(req.body.keys) ? req.body.keys : String(req.body.keys || '').split(/\r?\n/);
-    const have = new Set(Object.values(sv.keys || {}));
-    const add = [];
-    let dup = 0, bad = 0;
-    for (let line of raw) {
-      line = String(line).trim();
-      if (!line) continue;
-      if (line.length > 200) { bad++; continue; }
-      if (have.has(line)) { dup++; continue; }
-      have.add(line);
-      add.push(line);
+    if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
+    await db.ref(base + '/' + id + '/keys').remove();
+    res.json({ ok: true });
+  });
+  app.post('/api/admin/' + base + '/delete', adminAuth, async (req, res) => {
+    const id = String(req.body.id || '');
+    if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
+    await db.ref(base + '/' + id).remove();
+    res.json({ ok: true });
+  });
+}
+keyStoreRoutes('stock');
+keyStoreRoutes('shop');
+
+// ===== MUA KEY TỰ ĐỘNG: chuyển khoản MB Bank, đối soát bằng API lịch sử giao dịch của sieuthicode =====
+// Luồng: chọn sản phẩm -> /api/shop/order tạo đơn + nội dung CK riêng (vd MK7H3PQ2) -> khách chuyển khoản
+//   -> trang tự gọi /api/shop/check -> server đọc lịch sử giao dịch, thấy tiền vào có đúng nội dung và đủ số tiền
+//   -> lấy 1 key trong kho của sản phẩm giao cho khách. Mỗi giao dịch chỉ dùng được 1 lần.
+// Biến môi trường (tùy chọn): SIEUTHICODE_TOKEN, BANK_ACCOUNT, BANK_NAME, BANK_CODE (mã VietQR, mặc định MB), BANK_OWNER (tên chủ tài khoản)
+const BANK = {
+  name: process.env.BANK_NAME || 'MB Bank',
+  code: process.env.BANK_CODE || 'MB',
+  account: process.env.BANK_ACCOUNT || '0356228641',
+  owner: process.env.BANK_OWNER || '',
+};
+const BANK_TOKEN = process.env.SIEUTHICODE_TOKEN || 'f5e61571bff3e54eff494d61ee1bfbfd';
+const BANK_API_BASE = (process.env.BANK_API_BASE || 'https://api.sieuthicode.net/historyapimbbank/').replace(/\/*$/, '/');
+const BANK_CACHE_MS = Math.max(parseInt(process.env.BANK_CACHE_MS || '4000', 10) || 0, 0); // dùng chung kết quả đọc ngân hàng trong ngần này ms
+const ORDER_TTL = 2 * H;           // đơn chưa thanh toán sau 2 giờ thì hết hạn
+const ORDER_KEEP = 24 * H;         // đơn hết hạn / chưa trả tiền giữ 24 giờ rồi xóa
+const ORDER_KEEP_PAID = 90 * D;    // đơn đã trả tiền giữ 90 ngày để đối chiếu
+const PRICE_MIN = 1000, PRICE_MAX = 100000000;
+const ORDER_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+app.use('/api/shop', (req, res, next) => {
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+});
+
+const amt = (x) => Math.floor(Number(String(x === undefined || x === null ? '' : x).replace(/[^\d.]/g, '')) || 0);
+const normMemo = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function txId(tx) {
+  const raw = String(tx.tranId || tx.refNo || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+  if (raw) return raw;
+  return 'h' + crypto.createHash('sha1').update([tx.postingDate, tx.transactionDate, tx.creditAmount, tx.description].join('|')).digest('hex').slice(0, 24);
+}
+
+// Đọc lịch sử giao dịch. Dùng chung kết quả trong 4 giây để không gọi API dồn dập khi nhiều khách cùng chờ.
+let bankCache = { at: 0, list: null, form: 0 };
+let bankInflight = null;
+async function fetchBankHistory(force) {
+  const now = Date.now();
+  if (!force && bankCache.list && now - bankCache.at < BANK_CACHE_MS) return bankCache.list;
+  if (bankInflight) return bankInflight;
+  bankInflight = (async () => {
+    // Tài liệu của sieuthicode ghi token trong ngoặc {}, nên thử cả hai dạng: không ngoặc và có ngoặc
+    const urls = [BANK_API_BASE + BANK_TOKEN, BANK_API_BASE + '%7B' + BANK_TOKEN + '%7D'];
+    const order = bankCache.form === 1 ? [1, 0] : [0, 1];
+    let lastErr = '';
+    for (const idx of order) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 12000);
+        let r, text;
+        try {
+          r = await fetch(urls[idx], { headers: FETCH_HEADERS, signal: ctrl.signal });
+          text = await r.text();
+        } finally { clearTimeout(timer); }
+        let j = null;
+        try { j = JSON.parse(text); } catch (e) {}
+        const list = j && (j.TranList || j.tranList || j.transactions);
+        if (j && Array.isArray(list) && (!j.status || String(j.status).toLowerCase() === 'success')) {
+          bankCache = { at: Date.now(), list, form: idx };
+          return list;
+        }
+        lastErr = (j && pickMsg(j)) || ('HTTP ' + r.status + (text && text.trim() && !/^\s*</.test(text) ? ': ' + text.trim().replace(/\s+/g, ' ').slice(0, 80) : ''));
+      } catch (e) {
+        lastErr = e.name === 'AbortError' ? 'quá thời gian chờ' : String(e.message || e).slice(0, 80);
+      }
     }
-    if (add.length > 500) return res.json({ ok: false, message: 'Mỗi lần nhập tối đa 500 key' });
-    if (!add.length) return res.json({ ok: false, message: 'Không có key mới để nhập (trùng ' + dup + ', lỗi ' + bad + ')' });
-    const base = Date.now();
-    const updates = {};
-    add.forEach((k, i) => { updates['k' + base + '_' + String(i).padStart(4, '0')] = k; });
-    await db.ref('stock/' + id + '/keys').update(updates);
-    res.json({ ok: true, added: add.length, dup, bad, total: stockCount(sv) + add.length });
+    throw new Error(lastErr || 'không đọc được lịch sử giao dịch');
+  })();
+  try { return await bankInflight; } finally { bankInflight = null; }
+}
+
+const orderQr = (o) => 'https://img.vietqr.io/image/' + encodeURIComponent(BANK.code) + '-' + encodeURIComponent(BANK.account) + '-compact2.png?amount=' + o.price + '&addInfo=' + encodeURIComponent(o.code) + (BANK.owner ? '&accountName=' + encodeURIComponent(BANK.owner) : '');
+function orderView(o, status) {
+  const v = {
+    ok: true,
+    status: status || o.status,
+    product: o.productName || '',
+    amount: o.price,
+    code: o.code,
+    bank: { name: BANK.name, account: BANK.account, owner: BANK.owner },
+    qr: orderQr(o),
+    expiresAt: (o.createdAt || 0) + ORDER_TTL,
+  };
+  if (v.status === 'paid') { v.key = o.key || ''; v.dl = o.dl || ''; }
+  return v;
+}
+
+// Danh sách sản phẩm bán (không lộ key)
+app.get('/api/shop/products', async (req, res) => {
+  try {
+    const snap = await db.ref('shop').once('value');
+    const items = [];
+    snap.forEach((c) => {
+      const v = c.val();
+      if (v && v.name && v.price > 0) items.push({ id: c.key, name: v.name, desc: v.desc || '', price: v.price, image: v.image || '', count: stockCount(v), createdAt: v.createdAt || 0 });
+    });
+    items.sort((a, b) => a.createdAt - b.createdAt);
+    res.json({ ok: true, items, bank: { name: BANK.name, account: BANK.account, owner: BANK.owner } });
+  } catch (e) {
+    console.error('SHOP LIST ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
+
+// Tạo đơn: {product}
+app.post('/api/shop/order', rateLimit(6, 10 * 60 * 1000), async (req, res) => {
+  try {
+    const pid = String(req.body.product || '');
+    if (!validStockId(pid)) return res.json({ ok: false, message: 'Sản phẩm không hợp lệ.' });
+    const pv = (await db.ref('shop/' + pid).once('value')).val();
+    if (!pv || !pv.name || !(pv.price > 0)) return res.json({ ok: false, message: 'Sản phẩm không tồn tại.' });
+    if (!stockCount(pv)) return res.json({ ok: false, message: 'Sản phẩm này đã hết key, vui lòng quay lại sau.' });
+    const oid = crypto.randomBytes(16).toString('hex');
+    // Nội dung chuyển khoản riêng cho từng đơn, không trùng nhau
+    let code = '';
+    for (let n = 0; n < 8 && !code; n++) {
+      const b = crypto.randomBytes(6);
+      let c = 'MK';
+      for (let i = 0; i < 6; i++) c += ORDER_CODE_ALPHABET[b[i] % ORDER_CODE_ALPHABET.length];
+      let got = false;
+      await db.ref('orderCodes/' + c).transaction((cur) => { got = false; if (cur !== null) return; got = true; return oid; });
+      if (got) code = c;
+    }
+    if (!code) return res.status(500).json({ ok: false, message: 'Không tạo được mã đơn, thử lại.' });
+    const ord = { productId: pid, productName: String(pv.name).slice(0, 60), price: pv.price, code, status: 'pending', createdAt: Date.now(), ipHash: sha(clientIp(req)) };
+    await db.ref('orders/' + oid).set(ord);
+    res.json(Object.assign(orderView(ord), { oid }));
+  } catch (e) {
+    console.error('SHOP ORDER ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
+
+// Giao key cho đơn đã nhận tiền (đơn đang ở trạng thái processing). Hết key thì chuyển nostock để giao sau khi admin nhập thêm.
+async function deliverOrder(oid) {
+  const ord = (await db.ref('orders/' + oid).once('value')).val();
+  if (!ord) return null;
+  let picked = null;
+  try {
+    picked = await popKey('shop', ord.productId);
+    if (!picked) {
+      await db.ref('orders/' + oid).update({ status: 'nostock', procAt: null });
+      return Object.assign({}, ord, { status: 'nostock' });
+    }
+    const dl = (await db.ref('shop/' + ord.productId + '/dl').once('value')).val() || '';
+    const done = { status: 'paid', key: picked, dl, paidAt: Date.now(), procAt: null };
+    await db.ref('orders/' + oid).update(done);
+    return Object.assign({}, ord, done);
+  } catch (e) {
+    // Lỗi sau khi đã lấy key: trả key về kho để không mất
+    if (picked) await db.ref('shop/' + ord.productId + '/keys/r' + Date.now() + '_' + crypto.randomBytes(2).toString('hex')).set(picked).catch(() => {});
+    throw e;
+  }
+}
+// Chuyển đơn sang processing (chỉ 1 yêu cầu thắng); trả true nếu được phép giao
+async function lockOrder(oid, from, extra) {
+  const now = Date.now();
+  let go = false;
+  await db.ref('orders/' + oid).transaction((cur) => {
+    go = false;
+    if (!cur) return null;
+    const stale = cur.status === 'processing' && now - (cur.procAt || 0) >= 60000;
+    if (!from.includes(cur.status) && !stale) return;
+    cur.status = 'processing';
+    cur.procAt = now;
+    if (extra) Object.assign(cur, extra);
+    go = true;
+    return cur;
+  });
+  return go;
+}
+// Kiểm tra thanh toán của đơn và giao key nếu đã nhận tiền
+async function settleOrder(oid) {
+  const ord = (await db.ref('orders/' + oid).once('value')).val();
+  if (!ord) return null;
+  const now = Date.now();
+  if (ord.status === 'paid') return orderView(ord);
+  if (ord.status === 'processing' && now - (ord.procAt || 0) < 60000) return orderView(ord);
+  if (ord.status === 'nostock' || ord.status === 'processing') {
+    // đã nhận tiền từ trước nhưng chưa giao được key: thử giao lại
+    if (!(await lockOrder(oid, ['nostock']))) return orderView((await db.ref('orders/' + oid).once('value')).val() || ord);
+    const o2 = await deliverOrder(oid);
+    return orderView(o2 || ord);
+  }
+  if (ord.status !== 'pending') return orderView(ord);
+  if (now - ord.createdAt > ORDER_TTL) return orderView(ord, 'expired');
+
+  const list = await fetchBankHistory();
+  let short = 0;
+  let chosen = null;
+  for (const tx of list) {
+    if (!(amt(tx.creditAmount) > 0)) continue;
+    if (!normMemo((tx.description || '') + ' ' + (tx.addDescription || '')).includes(ord.code)) continue;
+    const got = amt(tx.creditAmount);
+    if (got < ord.price) { short = Math.max(short, got); continue; }
+    const id = txId(tx);
+    let mine = false;
+    await db.ref('payments/' + id).transaction((cur) => {
+      mine = false;
+      if (cur === null) { mine = true; return { oid, amount: got, at: now }; }
+      if (cur.oid === oid) { mine = true; }
+      return;
+    });
+    if (mine) { chosen = { id, amount: got }; break; }
+  }
+  if (!chosen) return Object.assign(orderView(ord), short ? { short } : {});
+  if (!(await lockOrder(oid, ['pending'], { tranId: chosen.id, paidAmount: chosen.amount }))) {
+    return orderView((await db.ref('orders/' + oid).once('value')).val() || ord);
+  }
+  const o2 = await deliverOrder(oid);
+  return orderView(o2 || ord);
+}
+
+// Kiểm tra đơn: {oid}. Trang gọi mỗi vài giây trong lúc khách chuyển khoản.
+app.post('/api/shop/check', rateLimit(40, 60 * 1000), async (req, res) => {
+  try {
+    const oid = String(req.body.oid || '');
+    if (!validT(oid)) return res.json({ ok: false, code: 'GONE', message: 'Đơn không hợp lệ.' });
+    let v;
+    try {
+      v = await settleOrder(oid);
+    } catch (e) {
+      // Không đọc được ngân hàng: không làm khách hoảng, chỉ báo chưa kiểm tra được
+      console.error('SHOP CHECK ERROR:', e && e.message);
+      const ord = (await db.ref('orders/' + oid).once('value')).val();
+      if (!ord) return res.json({ ok: false, code: 'GONE', message: 'Đơn không tồn tại hoặc đã bị xóa.' });
+      return res.json(Object.assign(orderView(ord), { bankError: true }));
+    }
+    if (!v) return res.json({ ok: false, code: 'GONE', message: 'Đơn không tồn tại hoặc đã bị xóa.' });
+    res.json(v);
+  } catch (e) {
+    console.error('SHOP CHECK ERROR:', e);
+    res.status(500).json({ ok: false, message: 'Lỗi server' });
+  }
+});
+
+// ----- Admin: sản phẩm bán key -----
+app.post('/api/admin/shop/list', adminAuth, async (req, res) => {
+  try {
+    const snap = await db.ref('shop').once('value');
+    const items = [];
+    snap.forEach((c) => {
+      const v = c.val();
+      if (!v) return;
+      const keys = Object.keys(v.keys || {}).sort().map((kid) => ({ id: kid, key: v.keys[kid] }));
+      items.push({ id: c.key, name: v.name || '', desc: v.desc || '', price: v.price || 0, image: v.image || '', dl: v.dl || '', count: keys.length, keys, createdAt: v.createdAt || 0 });
+    });
+    items.sort((a, b) => a.createdAt - b.createdAt);
+    res.json({ ok: true, items, bank: { name: BANK.name, account: BANK.account, owner: BANK.owner, tokenSet: !!BANK_TOKEN } });
   } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
 });
-app.post('/api/admin/stock/removekey', adminAuth, async (req, res) => {
-  const id = String(req.body.id || ''), kid = String(req.body.kid || '');
-  if (!validStockId(id) || !/^[A-Za-z0-9_]{1,60}$/.test(kid)) return res.json({ ok: false, message: 'Không hợp lệ' });
-  await db.ref('stock/' + id + '/keys/' + kid).remove();
-  res.json({ ok: true });
+app.post('/api/admin/shop/save', adminAuth, async (req, res) => {
+  try {
+    const name = String(req.body.name || '').trim().slice(0, 60);
+    const desc = String(req.body.desc || '').trim().slice(0, 300);
+    const price = parseInt(req.body.price, 10);
+    const image = cleanImage(req.body.image);
+    const dl = cleanLink(req.body.dl);
+    if (!name) return res.json({ ok: false, message: 'Nhập tên sản phẩm' });
+    if (!(price >= PRICE_MIN && price <= PRICE_MAX)) return res.json({ ok: false, message: 'Giá từ ' + PRICE_MIN + ' đến ' + PRICE_MAX + ' đồng' });
+    if (image === null) return res.json({ ok: false, message: 'Ảnh không hợp lệ (dùng ảnh tải lên hoặc link https)' });
+    if (dl === null) return res.json({ ok: false, message: 'Link tải phải bắt đầu bằng http:// hoặc https://' });
+    let id = String(req.body.id || '');
+    const data = { name, desc, price, image, dl };
+    if (id) {
+      if (!validStockId(id) || !(await db.ref('shop/' + id).once('value')).exists()) return res.json({ ok: false, message: 'Không tìm thấy sản phẩm' });
+      await db.ref('shop/' + id).update(data);
+    } else {
+      id = 'p' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
+      await db.ref('shop/' + id).set(Object.assign({ createdAt: Date.now() }, data));
+    }
+    res.json({ ok: true, id });
+  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
 });
-app.post('/api/admin/stock/clear', adminAuth, async (req, res) => {
-  const id = String(req.body.id || '');
-  if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
-  await db.ref('stock/' + id + '/keys').remove();
-  res.json({ ok: true });
+// Đơn gần đây (để hỗ trợ khách)
+app.post('/api/admin/shop/orders', adminAuth, async (req, res) => {
+  try {
+    const snap = await db.ref('orders').once('value');
+    const items = [];
+    snap.forEach((c) => {
+      const v = c.val();
+      if (!v) return;
+      items.push({ oid: c.key, code: v.code || '', product: v.productName || '', price: v.price || 0, status: v.status || '', createdAt: v.createdAt || 0, paidAt: v.paidAt || 0, paidAmount: v.paidAmount || 0, tranId: v.tranId || '', key: v.key || '' });
+    });
+    items.sort((a, b) => b.createdAt - a.createdAt);
+    const paid = items.filter((x) => x.status === 'paid');
+    res.json({ ok: true, items: items.slice(0, 80), total: items.length, paidCount: paid.length, paidSum: paid.reduce((s, x) => s + x.price, 0) });
+  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
 });
-app.post('/api/admin/stock/delete', adminAuth, async (req, res) => {
-  const id = String(req.body.id || '');
-  if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
-  await db.ref('stock/' + id).remove();
-  res.json({ ok: true });
+// Giao lại cho đơn đã nhận tiền nhưng trước đó hết key (sau khi admin nhập thêm key)
+app.post('/api/admin/shop/order/retry', adminAuth, async (req, res) => {
+  try {
+    const oid = String(req.body.oid || '');
+    if (!validT(oid)) return res.json({ ok: false, message: 'Đơn không hợp lệ' });
+    const ord = (await db.ref('orders/' + oid).once('value')).val();
+    if (!ord) return res.json({ ok: false, message: 'Không tìm thấy đơn' });
+    if (ord.status !== 'nostock') return res.json({ ok: false, message: 'Đơn này không ở trạng thái chờ key' });
+    if (!(await lockOrder(oid, ['nostock']))) return res.json({ ok: false, message: 'Đơn đang được xử lý, thử lại sau vài giây' });
+    const o2 = await deliverOrder(oid);
+    if (!o2 || o2.status !== 'paid') return res.json({ ok: false, message: 'Kho vẫn hết key, hãy nhập thêm key cho sản phẩm này' });
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
+});
+// Thử đọc lịch sử giao dịch để biết API ngân hàng có chạy không
+app.post('/api/admin/shop/banktest', adminAuth, async (req, res) => {
+  try {
+    const list = await fetchBankHistory(true);
+    const credits = list.filter((t) => amt(t.creditAmount) > 0);
+    res.json({
+      ok: true,
+      total: list.length,
+      credits: credits.length,
+      sample: credits.slice(0, 3).map((t) => ({ amount: amt(t.creditAmount), date: String(t.transactionDate || t.postingDate || ''), text: String(t.description || '').slice(0, 80) })),
+    });
+  } catch (e) {
+    res.json({ ok: false, message: 'Không đọc được lịch sử giao dịch: ' + String(e.message || e).slice(0, 150) });
+  }
 });
 
 // IP bị chặn
@@ -941,7 +1220,7 @@ app.post('/api/gate/session', rateLimit(40, 60 * 1000), async (req, res) => {
       done.push(!!(p && p.ok));
       links.push(p && !p.ok && p.link ? p.link : null);
     }
-    res.json({ ok: true, steps, done, links, used: !!cur.used, name: cur.stockName || cur.appName || null });
+    res.json({ ok: true, steps, done, links, used: !!cur.used, name: cur.stockName || null });
   } catch (e) {
     console.error('GATE SESSION ERROR:', e);
     res.status(500).json({ ok: false, message: 'Lỗi server' });
@@ -1062,20 +1341,20 @@ app.post('/api/gate/verify', rateLimit(40, 60 * 1000), async (req, res) => {
   }
 });
 
-// Đủ N mã -> nhận key / link tải app: {t}
+// Đủ N mã -> nhận key trong kho: {t}
 app.post('/api/gate/finish', rateLimit(20, 60 * 1000), async (req, res) => {
   const t = String(req.body.t || '');
   if (!validT(t)) return res.json({ ok: false, message: 'Yêu cầu không hợp lệ.' });
   const uaHash = sha(req.get('user-agent') || '');
   const now = Date.now();
-  const newKey = genKey();
   let result = { ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' };
   try {
     await db.ref('sessions/' + t).transaction((cur) => {
       if (cur === null) { result = { ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' }; return null; }
       if (cur.uaHash !== uaHash) { result = { ok: false, message: 'Hãy mở trang bằng đúng trình duyệt bạn đã bấm bắt đầu.' }; return; }
+      if (!cur.stockId) { result = { ok: false, code: 'GONE', message: 'Phiên cũ không còn dùng được, hãy bắt đầu lại.' }; return; }
       if (cur.used) {
-        result = { ok: true, again: true, key: cur.key || null, duration: cur.duration, product: cur.stockName || cur.appName || null, stockId: cur.stockId || null, appId: cur.appId || null, steps: cur.steps || 1 };
+        result = { ok: true, again: true, key: cur.key || null, product: cur.stockName || null, stockId: cur.stockId, steps: cur.steps || 1 };
         return;
       }
       if (now - cur.createdAt > SESSION_TTL) { result = { ok: false, code: 'GONE', message: 'Phiên đã hết hạn, hãy bắt đầu lại.' }; return; }
@@ -1084,59 +1363,36 @@ app.post('/api/gate/finish', rateLimit(20, 60 * 1000), async (req, res) => {
       if (n < steps) { result = { ok: false, message: 'Mới xác minh ' + n + '/' + steps + ' link. Hãy làm đủ rồi nhận.' }; return; }
       cur.used = true;
       cur.usedAt = now;
-      if (!cur.stockId && !cur.appId) cur.key = newKey;
-      result = { ok: true, created: true, key: cur.stockId || cur.appId ? null : newKey, duration: cur.duration, steps, stockId: cur.stockId || null, appId: cur.appId || null, product: cur.stockName || cur.appName || null };
+      result = { ok: true, created: true, steps, stockId: cur.stockId, product: cur.stockName || null };
       return cur;
     });
 
     // Mở lại kết quả đã nhận
     if (result.ok && result.again) {
-      if (result.stockId) result.dl = await getStockDl(result.stockId);
-      if (result.appId) result.dl = await getAppDl(result.appId);
-      if (result.appId && !result.dl) return res.json({ ok: false, message: 'App này đã bị gỡ.' });
-      result.kind = result.appId ? 'app' : 'key';
-      delete result.stockId; delete result.appId;
+      result.dl = await getStockDl(result.stockId);
+      delete result.stockId;
       return res.json(result);
     }
     if (!result.ok || !result.created) return res.json(result);
 
-    // Lần đầu nhận
-    if (result.stockId) {
-      // Kho key: lấy 1 key ra khỏi kho, người sau không nhận lại được key này
-      try {
-        const fixedKey = (await db.ref('stock/' + result.stockId + '/fixedKey').once('value')).val();
-        // Key mặc định: ai vượt xong cũng nhận đúng key này, không bị trừ khỏi kho
-        const picked = fixedKey ? String(fixedKey) : await popStockKey(result.stockId);
-        if (!picked) {
-          await db.ref('sessions/' + t).update({ used: false, key: null });
-          return res.json({ ok: false, message: 'Kho đã hết key, vui lòng quay lại sau.' });
-        }
-        result.key = picked;
-        result.dl = await getStockDl(result.stockId);
-        await db.ref('sessions/' + t).update({ key: picked });
-      } catch (e) {
-        await db.ref('sessions/' + t).update({ used: false, key: null }).catch(() => {});
-        throw e;
+    // Lần đầu nhận: lấy 1 key ra khỏi kho, người sau không nhận lại được key này
+    let picked = null;
+    try {
+      picked = await popKey('stock', result.stockId);
+      if (!picked) {
+        await db.ref('sessions/' + t).update({ used: false, key: null });
+        return res.json({ ok: false, message: 'Kho đã hết key, vui lòng quay lại sau.' });
       }
-    } else if (result.appId) {
-      const dl = await getAppDl(result.appId);
-      if (!dl) {
-        await db.ref('sessions/' + t).update({ used: false }).catch(() => {});
-        return res.json({ ok: false, message: 'App này đã bị gỡ hoặc chưa có link tải.' });
-      }
-      result.dl = dl;
-      db.ref('apps/' + result.appId + '/downloads').transaction((n) => (n || 0) + 1).catch(() => {});
-    } else {
-      try {
-        result.key = await createFreeKey(result.duration, 'free-' + result.steps + 'link', now);
-        await db.ref('sessions/' + t).update({ key: result.key });
-      } catch (e) {
-        await db.ref('sessions/' + t).update({ used: false, key: null }).catch(() => {});
-        throw e;
-      }
+      result.key = picked;
+      result.dl = await getStockDl(result.stockId);
+      await db.ref('sessions/' + t).update({ key: picked });
+    } catch (e) {
+      // Lỗi sau khi đã lấy key: trả key về kho để không mất
+      if (picked) await db.ref('stock/' + result.stockId + '/keys/r' + Date.now() + '_' + crypto.randomBytes(2).toString('hex')).set(picked).catch(() => {});
+      await db.ref('sessions/' + t).update({ used: false, key: null }).catch(() => {});
+      throw e;
     }
-    result.kind = result.appId ? 'app' : 'key';
-    delete result.stockId; delete result.appId;
+    delete result.stockId;
     res.json(result);
   } catch (e) {
     console.error('GATE FINISH ERROR:', e);
@@ -1144,68 +1400,11 @@ app.post('/api/gate/finish', rateLimit(20, 60 * 1000), async (req, res) => {
   }
 });
 
-// ===== KHO APP: trang tải app (/app). Link tải được giấu trên server, chỉ trả về sau khi vượt đủ link =====
-function appPublic(id, v) {
-  return { id, name: v.name || '', desc: v.desc || '', image: v.image || '', steps: v.steps || 1, downloads: v.downloads || 0, createdAt: v.createdAt || 0 };
-}
-async function getAppDl(id) {
-  try { return (await db.ref('apps/' + id + '/dl').once('value')).val() || ''; } catch (e) { return ''; }
-}
-app.get('/api/gate/apps', async (req, res) => {
-  try {
-    const snap = await db.ref('apps').once('value');
-    const items = [];
-    snap.forEach((c) => { const v = c.val(); if (v && v.name && v.dl) items.push(appPublic(c.key, v)); });
-    items.sort((a, b) => a.createdAt - b.createdAt);
-    res.json({ ok: true, items, configured: !!SHORTENER_API_URL });
-  } catch (e) {
-    console.error('APP LIST ERROR:', e);
-    res.status(500).json({ ok: false, message: 'Lỗi server' });
-  }
-});
-app.post('/api/admin/app/list', adminAuth, async (req, res) => {
-  try {
-    const snap = await db.ref('apps').once('value');
-    const items = [];
-    snap.forEach((c) => { const v = c.val(); if (v) items.push(Object.assign(appPublic(c.key, v), { dl: v.dl || '' })); });
-    items.sort((a, b) => a.createdAt - b.createdAt);
-    res.json({ ok: true, items });
-  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
-});
-app.post('/api/admin/app/save', adminAuth, async (req, res) => {
-  try {
-    const name = String(req.body.name || '').trim().slice(0, 60);
-    const desc = String(req.body.desc || '').trim().slice(0, 300);
-    const steps = parseInt(req.body.steps, 10);
-    const image = cleanImage(req.body.image);
-    const dl = cleanLink(req.body.dl);
-    if (!name) return res.json({ ok: false, message: 'Nhập tên app' });
-    if (!(steps >= 1 && steps <= MAX_STOCK_STEPS)) return res.json({ ok: false, message: 'Số link vượt từ 1 đến ' + MAX_STOCK_STEPS });
-    if (image === null) return res.json({ ok: false, message: 'Ảnh không hợp lệ (dùng ảnh tải lên hoặc link https)' });
-    if (!dl) return res.json({ ok: false, message: 'Nhập link tải app (bắt đầu bằng http:// hoặc https://)' });
-    let id = String(req.body.id || '');
-    if (id) {
-      if (!validStockId(id) || !(await db.ref('apps/' + id).once('value')).exists()) return res.json({ ok: false, message: 'Không tìm thấy app' });
-      await db.ref('apps/' + id).update({ name, desc, steps, image, dl });
-    } else {
-      id = 'a' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');
-      await db.ref('apps/' + id).set({ name, desc, steps, image, dl, createdAt: Date.now(), downloads: 0 });
-    }
-    res.json({ ok: true, id });
-  } catch (e) { console.error(e); res.status(500).json({ ok: false, message: 'Lỗi server' }); }
-});
-app.post('/api/admin/app/delete', adminAuth, async (req, res) => {
-  const id = String(req.body.id || '');
-  if (!validStockId(id)) return res.json({ ok: false, message: 'Không hợp lệ' });
-  await db.ref('apps/' + id).remove();
-  res.json({ ok: true });
-});
-
 app.get('/health', (req, res) => res.send('ok'));
 
 // ===== Dọn dẹp tự động =====
 // - Xóa key đã hết hạn (không đụng tới key vĩnh viễn, key đang đóng băng, hoặc khi đang bảo trì)
-// - Xóa phiên vượt link cũ
+// - Xóa phiên vượt link cũ và đơn mua key cũ
 let cleaning = false;
 async function cleanup() {
   if (cleaning) return;
@@ -1229,6 +1428,15 @@ async function cleanup() {
       const v = c.val();
       if (!v || !v.createdAt || now - v.createdAt > 6 * H) updates['sessions/' + c.key] = null;
     });
+    const ords = await db.ref('orders').once('value');
+    ords.forEach((c) => {
+      const v = c.val();
+      const age = now - ((v && v.createdAt) || 0);
+      const keep = v && (v.status === 'paid' || v.status === 'processing' || v.status === 'nostock') ? ORDER_KEEP_PAID : ORDER_KEEP;
+      if (!v || age > keep) { updates['orders/' + c.key] = null; if (v && v.code) updates['orderCodes/' + v.code] = null; }
+    });
+    const pays = await db.ref('payments').once('value');
+    pays.forEach((c) => { const v = c.val(); if (!v || now - (v.at || 0) > ORDER_KEEP_PAID + 5 * D) updates['payments/' + c.key] = null; });
     const st = await db.ref('strikes').once('value');
     st.forEach((c) => { const v = c.val(); if (!v || !v.first || now - v.first > STRIKE_WINDOW) updates['strikes/' + c.key] = null; });
     if (Object.keys(updates).length) await db.ref().update(updates);

@@ -3,203 +3,370 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#090617">
-<title>Lấy key miễn phí</title>
+<meta name="theme-color" content="#0a0a0a">
+<title>Lấy key</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+// Áp giao diện sáng/tối đã lưu trước khi vẽ trang để không bị nháy
+(function () { try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+</script>
 <style>
-  :root { --bg:#090617; --glass:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.12); --line:rgba(255,255,255,.14); --text:#f6f3ff; --mut:#b4acd6; --v:#8b5cf6; --p:#ec4899; --c:#22d3ee; --mint:#34d399; --rose:#fb7185; }
+  :root { color-scheme:dark; --bg:#0a0a0a; --fg:#fafafa; --mut:#a3a3a3; --line:rgba(255,255,255,.17); --soft:rgba(255,255,255,.055); --soft2:rgba(255,255,255,.11); --inv:#fafafa; --on-inv:#0a0a0a; --bad:#ff8f8f; }
+  :root[data-theme="light"] { color-scheme:light; --bg:#ffffff; --fg:#0a0a0a; --mut:#595959; --line:rgba(0,0,0,.2); --soft:rgba(0,0,0,.045); --soft2:rgba(0,0,0,.09); --inv:#0a0a0a; --on-inv:#fafafa; --bad:#b42318; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html { color-scheme:dark; }
-  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.55; -webkit-font-smoothing:antialiased; overflow-x:hidden; }
+  html { background:var(--bg); }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--fg); font-family:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; line-height:1.5; -webkit-font-smoothing:antialiased; overflow-x:hidden; }
   [hidden] { display:none !important; }
-  .bg { position:fixed; inset:0; z-index:-1; overflow:hidden; }
-  .bg i { position:absolute; border-radius:50%; filter:blur(80px); animation:drift 22s ease-in-out infinite alternate; }
-  .bg i:nth-child(1) { width:360px; height:360px; background:var(--v); top:-140px; left:-120px; opacity:.6; }
-  .bg i:nth-child(2) { width:320px; height:320px; background:var(--p); top:260px; right:-170px; opacity:.38; animation-delay:-8s; }
-  .bg i:nth-child(3) { width:340px; height:340px; background:var(--c); bottom:-170px; left:-80px; opacity:.28; animation-delay:-15s; }
-  @keyframes drift { to { transform:translate(30px,40px) scale(1.12); } }
+  button { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--fg); outline-offset:2px; }
+  .wrap { max-width:480px; margin:0 auto; padding:22px 16px 48px; }
 
-  .wrap { max-width:440px; margin:0 auto; padding:40px 16px 44px; }
-  .hero { text-align:center; margin-bottom:26px; }
-  .logo { width:62px; height:62px; margin:0 auto 16px; border-radius:20px; display:grid; place-items:center; background:linear-gradient(140deg,var(--v),var(--p)); box-shadow:0 14px 34px -8px rgba(236,72,153,.65),inset 0 1px 0 rgba(255,255,255,.35); }
-  .logo svg { width:30px; height:30px; stroke:#fff; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  h1 { font-size:28px; font-weight:800; letter-spacing:-.02em; line-height:1.2; margin:0 0 8px; }
-  .lead { color:var(--mut); font-size:15px; margin:0; }
-  a { color:#c4b5fd; text-underline-offset:3px; }
-  :focus-visible { outline:2px solid #c4b5fd; outline-offset:3px; border-radius:12px; }
+  .top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:22px; }
+  h1 { margin:0; font-size:30px; font-weight:800; letter-spacing:-.03em; line-height:1.1; }
+  .sub { margin:6px 0 0; color:var(--mut); font-size:14px; }
+  .icon { flex:none; width:40px; height:40px; display:grid; place-items:center; border:1px solid var(--line); border-radius:12px; background:transparent; cursor:pointer; }
+  .icon svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .icon:hover { background:var(--soft); }
 
-  .plans { display:grid; gap:12px; }
-  .plan { display:flex; align-items:center; gap:14px; width:100%; padding:13px 14px 13px 13px; border:0; border-radius:22px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); color:inherit; font:inherit; text-align:left; cursor:pointer; transition:transform .18s,background .18s,box-shadow .18s; }
-  .plan:hover { background:var(--glass2); transform:translateY(-2px); box-shadow:inset 0 0 0 1px rgba(255,255,255,.26),0 16px 34px -18px var(--g2); }
-  .plan:active { transform:scale(.985); }
-  .plan:disabled { cursor:not-allowed; opacity:.55; transform:none; }
-  .p1 { --g1:#38bdf8; --g2:#6366f1; } .p2 { --g1:#a78bfa; --g2:#ec4899; } .p4 { --g1:#fbbf24; --g2:#f43f5e; }
-  .time { flex:none; width:74px; height:74px; border-radius:19px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#fff; background:linear-gradient(145deg,var(--g1),var(--g2)); box-shadow:0 12px 24px -10px var(--g2),inset 0 1px 0 rgba(255,255,255,.4); }
-  .time b { font-size:30px; line-height:1; font-weight:800; letter-spacing:-.03em; }
-  .time span { font-size:12.5px; font-weight:500; margin-top:3px; opacity:.92; }
-  .mid { flex:1; min-width:0; }
-  .mid strong { display:block; font-size:16.5px; font-weight:700; }
-  .mid small { display:block; font-size:13px; color:var(--mut); margin-top:1px; }
-  .dots { display:flex; gap:5px; margin-top:9px; }
-  .dots i { width:20px; height:5px; border-radius:9px; background:linear-gradient(90deg,var(--g1),var(--g2)); }
-  .go { flex:none; width:36px; height:36px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.1); }
-  .go svg { width:18px; height:18px; stroke:#fff; fill:none; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
-  .how { margin:16px 6px 0; font-size:13px; color:var(--mut); text-align:center; }
+  h2 { margin:0; font-size:20px; font-weight:700; letter-spacing:-.02em; line-height:1.25; }
+  .back { display:inline-flex; align-items:center; gap:4px; margin:0 0 14px -4px; padding:6px 10px 6px 6px; border:0; border-radius:10px; background:transparent; color:var(--mut); font-size:14px; font-weight:500; cursor:pointer; }
+  .back:hover { color:var(--fg); background:var(--soft); }
+  .back svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+  .head .back { margin:0 0 0 -4px; }
+  .chipbtn { padding:6px 12px; border:1px solid var(--line); border-radius:99px; background:transparent; font-size:13px; font-weight:600; cursor:pointer; }
+  .chipbtn:hover { background:var(--soft); }
+  .lead { margin:6px 0 16px; color:var(--mut); font-size:14px; }
 
-  .src { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:5px; border-radius:18px; background:rgba(255,255,255,.07); box-shadow:inset 0 0 0 1px rgba(255,255,255,.14); }
-  .src label { position:relative; cursor:pointer; }
-  .src input { position:absolute; opacity:0; inset:0; }
-  .src span { display:block; padding:11px 8px; border-radius:13px; text-align:center; font-size:14.5px; font-weight:700; color:#b4acd6; transition:background .15s,color .15s; }
-  .src input:checked + span { color:#fff; background:linear-gradient(120deg,#8b5cf6,#ec4899); box-shadow:0 8px 18px -8px #ec4899; }
-  .src input:focus-visible + span { outline:2px solid #c4b5fd; outline-offset:2px; }
-  .srcl { font-size:13.5px; color:#b4acd6; margin:0 0 8px 2px; text-align:left; }
-  .srcwrap { margin-bottom:16px; }
-  #msg { min-height:22px; margin:16px 4px 0; font-size:14px; color:var(--rose); text-align:center; }
-  .foot { margin:22px 0 0; text-align:center; }
-  .foot span { display:inline-block; padding:10px 18px; border-radius:99px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); font-size:14px; color:var(--mut); }
-  /* ===== Bảng vượt link: mỗi link 1 nút Tạo link + 1 ô nhập mã xác minh ===== */
+  /* nút lớn ở trang chủ + chọn web vượt link */
+  .tiles { display:grid; gap:10px; }
+  .tile { display:flex; align-items:center; gap:14px; width:100%; padding:18px 16px; border:1px solid var(--line); border-radius:16px; background:var(--soft); text-align:left; cursor:pointer; transition:background .15s,border-color .15s; }
+  .tile:hover { background:var(--soft2); border-color:var(--fg); }
+  .tile .tt { flex:1; min-width:0; }
+  .tile b { display:block; font-size:17px; font-weight:700; letter-spacing:-.01em; }
+  .tile small { display:block; margin-top:2px; color:var(--mut); font-size:13px; line-height:1.4; }
+  .tile svg { flex:none; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; opacity:.7; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .two .tile { flex-direction:column; align-items:flex-start; gap:4px; padding:20px 16px; min-height:112px; justify-content:flex-end; }
+  .two .tile b { font-size:20px; }
+
+  /* danh sách loại key / sản phẩm */
+  .list { display:grid; gap:8px; }
+  .item { display:flex; align-items:center; gap:12px; padding:10px; border:1px solid var(--line); border-radius:16px; background:var(--soft); }
+  .pic { position:relative; flex:none; width:56px; height:56px; border-radius:12px; overflow:hidden; background:var(--soft2); }
+  .pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+  .pic .ph { position:absolute; inset:0; display:grid; place-items:center; color:var(--mut); }
+  .pic .ph svg { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .info { min-width:0; flex:1; }
+  .info h3 { margin:0; font-size:15px; font-weight:700; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .info p { margin:0; font-size:12.5px; line-height:1.4; color:var(--mut); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meta { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-top:3px; font-size:12.5px; color:var(--mut); }
+  .meta .price { color:var(--fg); font-weight:700; font-size:14px; }
+  .meta .left::before { content:""; display:inline-block; width:6px; height:6px; margin-right:5px; border-radius:50%; background:var(--fg); vertical-align:1px; }
+  .meta .left.out::before { background:transparent; box-shadow:inset 0 0 0 1.5px var(--mut); }
+  .meta a { margin-left:auto; color:var(--fg); text-underline-offset:3px; }
+  .btn { flex:none; min-width:72px; padding:11px 16px; border:0; border-radius:12px; background:var(--inv); color:var(--on-inv); font-size:14px; font-weight:700; cursor:pointer; transition:opacity .15s,transform .15s; }
+  .btn:hover { opacity:.88; }
+  .btn:active { transform:scale(.97); }
+  .btn:disabled { cursor:not-allowed; opacity:1; transform:none; background:var(--soft2); color:var(--mut); }
+  .btn.load { color:transparent; position:relative; }
+  .btn.load::after, .rbtn.load::after { content:""; position:absolute; inset:0; margin:auto; width:16px; height:16px; border-radius:50%; border:2.5px solid var(--on-inv); border-top-color:transparent; animation:spin .75s linear infinite; }
+  .state { padding:28px 8px; color:var(--mut); font-size:14px; text-align:center; }
+  .spin { width:30px; height:30px; margin:0 auto 12px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--fg); animation:spin .85s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #msg { min-height:18px; margin:12px 2px 0; font-size:13.5px; color:var(--bad); text-align:center; }
+  .foot { margin:22px 0 0; text-align:center; font-size:12.5px; color:var(--mut); }
+
+  /* bảng vượt link */
   .gate { display:grid; gap:10px; }
-  .ghead { display:flex; align-items:center; gap:12px; padding:14px 14px 14px 16px; border-radius:20px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); }
+  .ghead { display:flex; align-items:center; gap:12px; padding:14px; border:1px solid var(--line); border-radius:16px; background:var(--soft); }
   .gtx { flex:1; min-width:0; }
   .gtx strong { display:block; font-size:16px; font-weight:700; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .gtx small { display:block; font-size:12.5px; color:var(--mut); }
-  .gback { flex:none; padding:8px 12px; border:0; border-radius:12px; font:inherit; font-size:13px; font-weight:600; color:#fff; cursor:pointer; background:rgba(255,255,255,.1); box-shadow:inset 0 0 0 1px var(--line); }
-  .prog { display:flex; gap:6px; padding:0 4px; }
-  .prog i { flex:1; height:6px; border-radius:99px; background:rgba(255,255,255,.14); transition:background .25s; }
-  .prog i.on { background:linear-gradient(90deg,var(--mint),var(--c)); box-shadow:0 0 12px -2px var(--mint); }
-
-  .row { display:grid; gap:10px; padding:12px; border-radius:20px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); transition:opacity .2s,box-shadow .2s,background .2s; }
-  .row.lock { opacity:.5; }
-  .row.done { background:rgba(52,211,153,.09); box-shadow:inset 0 0 0 1.5px rgba(52,211,153,.55); }
+  .gback { flex:none; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:transparent; font-size:13px; font-weight:600; cursor:pointer; }
+  .gback:hover { background:var(--soft2); }
+  .prog { display:flex; gap:6px; }
+  .prog i { flex:1; height:4px; border-radius:99px; background:var(--soft2); transition:background .25s; }
+  .prog i.on { background:var(--fg); }
+  .row { display:grid; gap:10px; padding:12px; border:1px solid var(--line); border-radius:16px; background:var(--soft); transition:opacity .2s,border-color .2s; }
+  .row.lock { opacity:.45; }
+  .row.done { border-color:var(--fg); }
   .rh { display:flex; align-items:center; gap:10px; }
-  .no { flex:none; width:28px; height:28px; border-radius:10px; display:grid; place-items:center; font-size:14px; font-weight:800; background:rgba(255,255,255,.1); }
-  .row.done .no { background:var(--mint); color:#052e2b; }
+  .no { flex:none; width:28px; height:28px; border-radius:50%; display:grid; place-items:center; font-size:13px; font-weight:800; border:1px solid var(--line); }
+  .row.done .no { background:var(--inv); color:var(--on-inv); border-color:var(--inv); }
   .nm { flex:1; font-size:15px; font-weight:700; }
-  .chip { flex:none; padding:2px 10px; border-radius:99px; font-size:12px; font-weight:700; color:var(--mut); background:rgba(255,255,255,.08); }
-  .row.done .chip { color:var(--mint); background:rgba(52,211,153,.16); }
-  .row.has .chip { color:#c4b5fd; background:rgba(196,181,253,.16); }
+  .chip { flex:none; font-size:12.5px; font-weight:600; color:var(--mut); }
+  .row.done .chip { color:var(--fg); }
   .rb { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; }
-  .rbtn { min-width:108px; padding:0 14px; height:46px; border:0; border-radius:14px; font:inherit; font-size:14.5px; font-weight:800; color:#fff; cursor:pointer; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:0 10px 20px -10px var(--p),inset 0 1px 0 rgba(255,255,255,.3); transition:transform .15s,filter .15s; display:flex; align-items:center; justify-content:center; }
-  .rbtn:hover:not(:disabled) { filter:brightness(1.1); }
-  .rbtn:active:not(:disabled) { transform:scale(.96); }
-  .rbtn.open { background:linear-gradient(120deg,#0ea5e9,#6366f1); box-shadow:0 10px 20px -10px #0ea5e9,inset 0 1px 0 rgba(255,255,255,.3); }
-  .rbtn:disabled { cursor:not-allowed; transform:none; filter:none; color:var(--mut); background:rgba(255,255,255,.08); box-shadow:inset 0 0 0 1px var(--line); }
-  .rbtn.load::before { content:""; width:16px; height:16px; border-radius:50%; border:3px solid rgba(255,255,255,.35); border-top-color:#fff; animation:spin .8s linear infinite; }
-  .rin { width:100%; min-width:0; height:46px; padding:0 10px; border:0; border-radius:14px; background:#0d0a22; box-shadow:inset 0 0 0 1px var(--line); color:#fff; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:19px; font-weight:800; letter-spacing:.22em; text-align:center; text-transform:uppercase; transition:box-shadow .15s; }
-  .rin::placeholder { color:#5b5586; font-family:'Be Vietnam Pro',system-ui,sans-serif; font-size:13.5px; font-weight:500; letter-spacing:0; text-transform:none; }
-  .rin:focus { outline:none; box-shadow:0 0 0 2px var(--v),0 0 22px -6px var(--p); }
-  .rin:disabled { opacity:.55; }
-  .row.done .rin { color:var(--mint); box-shadow:inset 0 0 0 1px rgba(52,211,153,.4); opacity:1; }
+  .rbtn { position:relative; min-width:108px; height:46px; padding:0 14px; border:0; border-radius:12px; background:var(--inv); color:var(--on-inv); font-size:14.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:opacity .15s,transform .15s; }
+  .rbtn:hover:not(:disabled) { opacity:.88; }
+  .rbtn:active:not(:disabled) { transform:scale(.97); }
+  .rbtn.open { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 1.5px var(--fg); }
+  .rbtn:disabled { cursor:not-allowed; background:var(--soft2); color:var(--mut); box-shadow:none; }
+  .rbtn.load { color:transparent; }
+  .rin { width:100%; min-width:0; height:46px; padding:0 10px; border:1px solid var(--line); border-radius:12px; background:var(--bg); color:var(--fg); font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:19px; font-weight:700; letter-spacing:.22em; text-align:center; text-transform:uppercase; }
+  .rin::placeholder { color:var(--mut); font-family:'Be Vietnam Pro',system-ui,sans-serif; font-size:13.5px; font-weight:500; letter-spacing:0; text-transform:none; }
+  .rin:focus { outline:none; border-color:var(--fg); box-shadow:0 0 0 1px var(--fg); }
+  .rin:disabled { opacity:.5; }
   .rin.shake { animation:shake .35s; }
   @keyframes shake { 20%,60% { transform:translateX(-5px); } 40%,80% { transform:translateX(5px); } }
   .rsub { display:flex; gap:14px; font-size:12.5px; color:var(--mut); }
-  .rsub button { padding:0; border:0; background:none; color:#c4b5fd; font:inherit; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
-  .rmsg { min-height:0; font-size:13px; line-height:1.45; color:var(--rose); }
+  .rsub button { padding:0; border:0; background:none; color:var(--fg); text-decoration:underline; text-underline-offset:3px; cursor:pointer; font-size:12.5px; }
+  .rmsg { font-size:13px; line-height:1.45; color:var(--bad); }
   .rmsg:empty { display:none; }
-  .gfin { display:flex; align-items:center; justify-content:center; gap:10px; padding:14px; border-radius:18px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); font-size:14px; color:var(--mut); text-align:center; flex-wrap:wrap; }
-  .gfin .sp { width:18px; height:18px; border-radius:50%; border:3px solid rgba(255,255,255,.15); border-top-color:var(--p); animation:spin .8s linear infinite; }
-  .gfin .bad { color:var(--rose); }
-  .gfin button { padding:8px 16px; border:0; border-radius:12px; font:inherit; font-weight:700; font-size:14px; color:#fff; cursor:pointer; background:linear-gradient(120deg,var(--v),var(--p)); }
+  .gfin { display:flex; align-items:center; justify-content:center; gap:10px; padding:14px; border:1px solid var(--line); border-radius:16px; font-size:14px; color:var(--mut); text-align:center; flex-wrap:wrap; }
+  .gfin .sp { width:18px; height:18px; border-radius:50%; border:2.5px solid var(--line); border-top-color:var(--fg); animation:spin .8s linear infinite; }
+  .gfin .bad { color:var(--bad); }
+  .gfin button { padding:8px 16px; border:0; border-radius:10px; background:var(--inv); color:var(--on-inv); font-weight:700; font-size:14px; cursor:pointer; }
+
+  /* thanh toán */
+  .pay { display:grid; gap:12px; }
+  .card { padding:18px 16px; border:1px solid var(--line); border-radius:18px; background:var(--soft); }
+  .card h2 { margin-bottom:2px; }
+  .amount { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:14px 0 4px; }
+  .amount b { font-size:34px; font-weight:800; letter-spacing:-.03em; line-height:1.1; }
+  .qr { display:block; width:100%; max-width:260px; margin:14px auto 4px; border-radius:12px; background:#fff; padding:6px; }
+  .qrcap { margin:0 0 6px; text-align:center; font-size:12.5px; color:var(--mut); }
+  .kv { display:flex; align-items:center; gap:10px; padding:11px 0; border-top:1px solid var(--line); }
+  .kv span { flex:none; width:104px; font-size:13px; color:var(--mut); }
+  .kv b { flex:1; min-width:0; font-size:15px; font-weight:700; word-break:break-all; }
+  .kv b.mono { font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; letter-spacing:.04em; }
+  .mini { flex:none; padding:6px 11px; border:1px solid var(--line); border-radius:9px; background:transparent; font-size:12.5px; font-weight:600; cursor:pointer; }
+  .mini:hover { background:var(--soft2); }
+  .warn { margin:4px 0 0; padding:12px; border:1px dashed var(--line); border-radius:12px; font-size:13px; color:var(--mut); line-height:1.5; }
+  .warn b { color:var(--fg); }
+  .wait { display:flex; align-items:center; gap:10px; padding:14px; border:1px solid var(--line); border-radius:14px; font-size:14px; }
+  .wait .sp { flex:none; width:18px; height:18px; border-radius:50%; border:2.5px solid var(--line); border-top-color:var(--fg); animation:spin .8s linear infinite; }
+  .wait.err { color:var(--bad); }
+  .wait.err .sp { display:none; }
+  .big { display:flex; align-items:center; justify-content:center; width:100%; padding:14px 18px; border:0; border-radius:14px; background:var(--inv); color:var(--on-inv); font-size:15px; font-weight:700; text-decoration:none; cursor:pointer; transition:opacity .15s; }
+  .big:hover { opacity:.88; }
+  .big.ghost { background:transparent; color:var(--fg); box-shadow:inset 0 0 0 1px var(--line); }
+  .big.ghost:hover { background:var(--soft); opacity:1; }
+  .big:disabled { opacity:.5; cursor:wait; }
 
   /* kết quả */
-  .rcard { padding:26px 20px 22px; border-radius:26px; background:var(--glass); box-shadow:inset 0 0 0 1px var(--line); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); text-align:center; }
-  .rcard h2 { margin:0 0 6px; font-size:23px; font-weight:800; letter-spacing:-.02em; }
-  .rcard .lead { margin:0 0 18px; font-size:14.5px; color:var(--mut); }
-  .okc { width:64px; height:64px; margin:0 auto 14px; border-radius:50%; display:grid; place-items:center; background:linear-gradient(145deg,#34d399,#22d3ee); box-shadow:0 14px 34px -8px rgba(52,211,153,.7),inset 0 1px 0 rgba(255,255,255,.4); }
-  .okc svg { width:32px; height:32px; fill:none; stroke:#052e2b; stroke-width:3.4; stroke-linecap:round; stroke-linejoin:round; }
-  .keyring { padding:2px; border-radius:18px; background:linear-gradient(120deg,var(--v),var(--p),var(--c)); box-shadow:0 14px 34px -14px var(--p); }
-  .keybox { padding:20px 10px; border-radius:16px; background:#0d0a22; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:20px; font-weight:700; letter-spacing:.05em; color:#fff; word-break:break-all; user-select:all; -webkit-user-select:all; }
-  .rbig { display:flex; align-items:center; justify-content:center; width:100%; margin-top:12px; padding:14px 18px; border:0; border-radius:16px; font:inherit; font-weight:700; font-size:15.5px; cursor:pointer; color:#fff; text-decoration:none; background:linear-gradient(120deg,var(--v),var(--p)); box-shadow:0 14px 30px -12px var(--p),inset 0 1px 0 rgba(255,255,255,.3); transition:transform .15s,filter .15s; }
-  .rbig:hover { filter:brightness(1.1); transform:translateY(-1px); }
-  .rbig.ghost { background:var(--glass2); box-shadow:inset 0 0 0 1px var(--line); }
-  .rbig.dl { padding:17px 18px; font-size:17px; background:linear-gradient(120deg,#34d399,#22d3ee); color:#052e2b; box-shadow:0 14px 30px -12px #22d3ee,inset 0 1px 0 rgba(255,255,255,.4); }
-  .rnote { margin:16px 0 0; font-size:13.5px; color:var(--mut); }
-  @keyframes spin { to { transform:rotate(360deg); } }
-  @media (prefers-reduced-motion:reduce) { .rin.shake, .rbtn.load::before, .gfin .sp { animation:none !important; } }
+  .rcard { padding:26px 18px 20px; border:1px solid var(--line); border-radius:22px; background:var(--soft); text-align:center; }
+  .okc { width:56px; height:56px; margin:0 auto 14px; border-radius:50%; display:grid; place-items:center; background:var(--inv); }
+  .okc svg { width:28px; height:28px; fill:none; stroke:var(--on-inv); stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .rcard h2 { font-size:23px; letter-spacing:-.02em; }
+  .rcard .lead { margin:6px 0 18px; }
+  .keybox { padding:20px 10px; border:1.5px solid var(--fg); border-radius:14px; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:19px; font-weight:700; letter-spacing:.05em; word-break:break-all; user-select:all; -webkit-user-select:all; }
+  .rcard .big { margin-top:10px; }
   @media (prefers-reduced-motion:reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
-<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
 <main class="wrap">
-  <header class="hero">
-    <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg></div>
-    <h1>Lấy key miễn phí</h1>
-    <p class="lead">Vượt càng nhiều link, key càng dài.<br>Mỗi key dùng cho <b id="devs">1</b> thiết bị.</p>
+  <header class="top">
+    <div>
+      <h1>Lấy key</h1>
+      <p class="sub">Vượt link miễn phí hoặc mua key tự động.</p>
+    </div>
+    <button class="icon" id="theme" type="button" aria-label="Đổi giao diện sáng hoặc tối"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
   </header>
 
-  <div class="srcwrap" id="srcwrap">
-    <p class="srcl">Chọn web vượt link</p>
-    <div class="src" role="radiogroup" aria-label="Chọn web vượt link">
-      <label><input type="radio" name="src" value="link4m" checked><span>Link4m</span></label>
-      <label><input type="radio" name="src" value="gtraffic"><span>Gtraffic</span></label>
-    </div>
-  </div>
-
-  <div id="listView">
-    <div class="plans">
-      <button class="plan p1" data-plan="1" data-title="Vượt 1 link · key 3 giờ">
-        <span class="time"><b>3</b><span>giờ</span></span>
-        <span class="mid"><strong>Vượt 1 link</strong><small data-orig="Lấy 1 mã xác minh là nhận key">Lấy 1 mã xác minh là nhận key</small><span class="dots"><i></i></span></span>
-        <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
+  <!-- Trang chủ -->
+  <section id="v-home" class="view">
+    <div class="tiles">
+      <button class="tile" id="goGate" type="button">
+        <span class="tt"><b>Vượt link</b><small>Miễn phí. Vượt link rút gọn để nhận key.</small></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
       </button>
-      <button class="plan p2" data-plan="2" data-title="Vượt 2 link · key 6 giờ">
-        <span class="time"><b>6</b><span>giờ</span></span>
-        <span class="mid"><strong>Vượt 2 link</strong><small data-orig="Vượt lần lượt 2 link, nhập 2 mã">Vượt lần lượt 2 link, nhập 2 mã</small><span class="dots"><i></i><i></i></span></span>
-        <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
-      </button>
-      <button class="plan p4" data-plan="4" data-title="Vượt 4 link · key 1 ngày">
-        <span class="time"><b>1</b><span>ngày</span></span>
-        <span class="mid"><strong>Vượt 4 link</strong><small data-orig="Vượt lần lượt 4 link, nhập 4 mã">Vượt lần lượt 4 link, nhập 4 mã</small><span class="dots"><i></i><i></i><i></i><i></i></span></span>
-        <span class="go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
+      <button class="tile" id="goShop" type="button">
+        <span class="tt"><b>Mua key tự động</b><small>Chuyển khoản MB Bank, key tự gửi sau vài giây.</small></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
       </button>
     </div>
-    <p class="how">Mỗi link có 1 nút Tạo link riêng: bấm tạo, vượt link, lấy mã xác minh rồi nhập vào ô bên cạnh.</p>
-  </div>
+  </section>
 
-  <div id="gate" class="gate" hidden></div>
-  <div id="result" hidden></div>
+  <!-- Chọn web vượt link -->
+  <section id="v-src" class="view" hidden>
+    <button class="back" type="button" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Quay lại</button>
+    <h2>Chọn web vượt link</h2>
+    <p class="lead">Chọn web nào mở được trên mạng của bạn. Muốn đổi lúc nào cũng được.</p>
+    <div class="two">
+      <button class="tile" type="button" data-p="link4m"><b>Link4m</b><small>Vượt bằng Link4m</small></button>
+      <button class="tile" type="button" data-p="gtraffic"><b>Gtraffic</b><small>Vượt bằng Gtraffic</small></button>
+    </div>
+  </section>
+
+  <!-- Chọn loại key trong kho -->
+  <section id="v-list" class="view" hidden>
+    <div class="head">
+      <button class="back" type="button" data-go="src"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Quay lại</button>
+      <button class="chipbtn" id="provChip" type="button"></button>
+    </div>
+    <div id="list" class="list"></div>
+  </section>
+
+  <section id="v-gate" class="view gate" hidden></section>
+  <section id="v-result" class="view" hidden></section>
+
+  <!-- Mua key -->
+  <section id="v-shop" class="view" hidden>
+    <button class="back" type="button" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Quay lại</button>
+    <h2>Mua key tự động</h2>
+    <p class="lead">Chọn gói, chuyển khoản đúng nội dung, key hiện ngay trên trang này.</p>
+    <div id="shopList" class="list"></div>
+  </section>
+  <section id="v-order" class="view" hidden></section>
+  <section id="v-sresult" class="view" hidden></section>
 
   <div id="msg" role="status" aria-live="polite"></div>
-
-  <p class="foot"><span>Đổi sang máy mới? <a href="/">Reset thiết bị</a></span></p>
+  <p class="foot" id="foot">Dùng công cụ bypass sẽ bị chặn IP.</p>
 </main>
+
 <script>
-// Để trống nếu trang này nằm ngay trên server key. Đặt ở nơi khác thì điền địa chỉ server (không có dấu / ở cuối).
-const CFG = { api: '', store: 'gate_plan' };
-/* ===== Bảng vượt link dùng chung: mỗi link 1 nút "Tạo link" + 1 ô nhập mã xác minh ===== */
+// Trang này nằm ngay trên server key thì để API trống. Đặt ở web khác thì tự gọi về server key.
+const API = (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /onrender\.com$/.test(location.hostname)) ? '' : 'https://key-server-p865.onrender.com';
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-function showMsg(t) { const m = $('msg'); if (m) m.textContent = t || ''; }
+function showMsg(t) { $('msg').textContent = t || ''; }
 async function post(url, body) {
-  const r = await fetch(CFG.api + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(API + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   return r.json();
 }
-function provider() { const r = document.querySelector('input[name=src]:checked'); return r ? r.value : 'link4m'; }
-function store(v) { try { if (v) localStorage.setItem(CFG.store, JSON.stringify(v)); else localStorage.removeItem(CFG.store); } catch (e) {} }
-function loadStore() { try { return JSON.parse(localStorage.getItem(CFG.store) || 'null'); } catch (e) { return null; } }
+async function getJson(url) { const r = await fetch(API + url); return r.json(); }
+function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+function lsSet(k, v) { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch (e) {} }
+const money = (n) => Number(n || 0).toLocaleString('vi-VN') + ' đ';
+const NO_SERVER = 'Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại.';
+
+const VIEWS = ['home', 'src', 'list', 'gate', 'result', 'shop', 'order', 'sresult'];
+function show(v) {
+  VIEWS.forEach((n) => { $('v-' + n).hidden = n !== v; });
+  $('foot').hidden = !(v === 'home' || v === 'list' || v === 'gate');
+  showMsg('');
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go(b.dataset.go); });
+function go(v) {
+  if (v === 'order') return;
+  stopPoll();
+  if (v === 'list') { show('list'); loadStock(); return; }
+  show(v);
+}
+$('theme').onclick = () => {
+  const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('theme', next); } catch (e) {}
+};
+async function copyText(text, btn, label) {
+  try { await navigator.clipboard.writeText(text); const old = btn.textContent; btn.textContent = 'Đã chép'; setTimeout(() => { btn.textContent = label || old; }, 1500); }
+  catch (e) { btn.textContent = 'Giữ vào chữ để chép'; }
+}
+function placeholder() {
+  const w = el('div', 'ph');
+  w.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 8"/></svg>';
+  return w;
+}
+function picOf(image) {
+  const pic = el('div', 'pic');
+  if (image) {
+    const img = el('img'); img.alt = ''; img.loading = 'lazy'; img.src = image;
+    img.onerror = () => { img.remove(); pic.appendChild(placeholder()); };
+    pic.appendChild(img);
+  } else pic.appendChild(placeholder());
+  return pic;
+}
+function state(box, text, spin) {
+  box.textContent = '';
+  const s = el('div', 'state');
+  if (spin) s.appendChild(el('div', 'spin'));
+  s.appendChild(el('div', '', text));
+  box.appendChild(s);
+}
+function resultShell(box, title, sub) {
+  box.textContent = '';
+  const card = el('div', 'rcard');
+  const ic = el('div', 'okc'); ic.setAttribute('aria-hidden', 'true');
+  ic.innerHTML = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  card.append(ic, el('h2', '', title), el('p', 'lead', sub));
+  box.appendChild(card);
+  return card;
+}
+function bigBtn(label, ghost, fn) { const b = el('button', 'big' + (ghost ? ' ghost' : ''), label); b.type = 'button'; b.onclick = fn; return b; }
+function linkBtn(label, href, ghost) { const a = el('a', 'big' + (ghost ? ' ghost' : ''), label); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; }
+const isHttp = (u) => /^https?:\/\//i.test(u || '');
+
+/* ===================== Trang chủ ===================== */
+$('goGate').onclick = () => show('src');
+$('goShop').onclick = () => { show('shop'); loadShop(); };
+
+/* ===================== Vượt link ===================== */
+const S = { provider: (lsGet('gate_provider') || 'link4m') };
+const PNAME = { link4m: 'Link4m', gtraffic: 'Gtraffic' };
+function provider() { return S.provider === 'gtraffic' ? 'gtraffic' : 'link4m'; }
+document.querySelectorAll('[data-p]').forEach((b) => {
+  b.onclick = () => { S.provider = b.dataset.p; lsSet('gate_provider', S.provider); go('list'); };
+});
+function setChip() { $('provChip').textContent = 'Đang dùng ' + PNAME[provider()] + ' · Đổi'; }
+$('provChip').onclick = () => show('src');
 
 const G = { t: '', steps: 0, done: [], links: [], busy: [], rows: [], meta: null, finishing: false };
-
-// Chuyển giữa 3 màn hình: list (chọn gói) / gate (nhập mã) / result (nhận key hoặc link tải)
-function showView(v) {
-  $('listView').hidden = v !== 'list';
-  $('gate').hidden = v !== 'gate';
-  $('result').hidden = v !== 'result';
-  const s = $('srcwrap'); if (s) s.hidden = v === 'result';
-  if (v !== 'list') showMsg('');
-}
 function leave() {
-  store(null); G.t = '';
-  showView('list');
-  if (typeof onLeave === 'function') onLeave();
+  lsSet('gate_stock', null); G.t = '';
+  go('list');
 }
 function expire(msg) { leave(); showMsg(msg || 'Phiên đã hết hạn, hãy bắt đầu lại.'); }
 
+let last = { items: [], configured: true };
+function renderList(items, configured) {
+  last = { items, configured };
+  const list = $('list');
+  list.textContent = '';
+  if (!items.length) return state(list, 'Kho đang trống. Quay lại sau nhé.');
+  items.forEach((it) => {
+    const card = el('article', 'item');
+    const out = it.count <= 0;
+    const info = el('div', 'info');
+    info.appendChild(el('h3', '', it.name));
+    if (it.desc) info.appendChild(el('p', '', it.desc.replace(/\s+/g, ' ')));
+    const meta = el('div', 'meta');
+    meta.appendChild(el('span', '', 'Vượt ' + it.steps + ' link'));
+    meta.appendChild(el('span', 'left' + (out ? ' out' : ''), out ? 'Hết key' : 'Còn ' + it.count));
+    if (isHttp(it.dl)) { const a = el('a', '', 'Tải'); a.href = it.dl; a.target = '_blank'; a.rel = 'noopener noreferrer'; meta.appendChild(a); }
+    info.appendChild(meta);
+    const btn = el('button', 'btn', out ? 'Hết' : 'Nhận'); btn.type = 'button';
+    btn.disabled = out || !configured;
+    btn.setAttribute('aria-label', (out ? 'Hết key ' : 'Nhận key ') + it.name);
+    btn.onclick = () => startGate(it, btn);
+    card.append(picOf(it.image), info, btn);
+    list.appendChild(card);
+  });
+}
+async function loadStock() {
+  setChip();
+  state($('list'), 'Đang tải kho key... (lần đầu có thể mất 30-60 giây)', true);
+  try {
+    const d = await getJson('/api/gate/stock');
+    if (!d.ok) return state($('list'), d.message || 'Không tải được kho.');
+    renderList(d.items, d.configured);
+  } catch (e) { state($('list'), 'Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi tải lại trang.'); }
+}
+async function startGate(it, btn) {
+  showMsg('');
+  document.querySelectorAll('#list .btn').forEach((b) => { b.disabled = true; });
+  btn.classList.add('load');
+  try {
+    const ret = /^https?:/.test(location.protocol) ? location.origin + location.pathname : '';
+    const d = await post('/api/gate/start', { stock: it.id, ret });
+    if (d.ok) {
+      lsSet('gate_stock', { t: d.t, meta: { title: it.name } });
+      openGate(d.t, d.steps, { title: it.name }, new Array(d.steps).fill(false), new Array(d.steps).fill(null));
+      return;
+    }
+    showMsg(d.message || 'Có lỗi, thử lại sau.');
+    if (/hết/i.test(d.message || '')) { loadStock(); return; }
+  } catch (e) { showMsg(NO_SERVER); }
+  renderList(last.items, last.configured);
+}
+
 function buildPanel() {
-  const gate = $('gate');
+  const gate = $('v-gate');
   gate.textContent = '';
   const head = el('div', 'ghead');
   const tx = el('div', 'gtx');
@@ -243,16 +410,15 @@ function buildPanel() {
   G.fin = el('div', 'gfin'); G.fin.hidden = true;
   gate.appendChild(G.fin);
 }
-
 function updateRows() {
   for (let i = 1; i <= G.steps; i++) {
     const r = G.rows[i];
     const done = !!G.done[i], has = !!G.links[i], busy = G.busy[i] || '';
     const locked = i > 1 && !G.done[i - 1] && !done;
-    r.row.className = 'row' + (done ? ' done' : locked ? ' lock' : has ? ' has' : '');
+    r.row.className = 'row' + (done ? ' done' : locked ? ' lock' : '');
     r.chip.textContent = done ? 'Đã xác minh' : locked ? 'Chưa tới lượt' : has ? 'Chờ nhập mã' : 'Chưa tạo link';
     r.btn.className = 'rbtn' + (busy === 'link' ? ' load' : has && !done ? ' open' : '');
-    r.btn.textContent = busy === 'link' ? '' : done ? 'Xong' : has ? 'Mở link' : 'Tạo link';
+    r.btn.textContent = busy === 'link' ? 'Tạo link' : done ? 'Xong' : has ? 'Mở link' : 'Tạo link';
     r.btn.disabled = done || locked || !!busy;
     r.input.disabled = done || locked || !has || busy === 'verify';
     r.sub.hidden = !(has && !done && !busy);
@@ -260,8 +426,6 @@ function updateRows() {
   }
 }
 function setErr(i, t) { G.rows[i].msg.textContent = t || ''; }
-
-// Mở link vượt ở tab mới (nếu trình duyệt chặn thì người dùng bấm nút "Mở link")
 function openLink(i) {
   const w = window.open(G.links[i], '_blank');
   if (!w) location.href = G.links[i];
@@ -285,7 +449,7 @@ async function createLink(i) {
     }
   } catch (e) {
     if (w) w.close();
-    setErr(i, 'Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại.');
+    setErr(i, NO_SERVER);
   }
   G.busy[i] = ''; updateRows();
 }
@@ -310,13 +474,10 @@ async function verify(i) {
     }
     r.input.classList.remove('shake'); void r.input.offsetWidth; r.input.classList.add('shake');
     r.input.value = '';
-  } catch (e) {
-    setErr(i, 'Không kết nối được server, thử lại.');
-  }
+  } catch (e) { setErr(i, 'Không kết nối được server, thử lại.'); }
   G.busy[i] = ''; updateRows();
   if (!G.rows[i].input.disabled) G.rows[i].input.focus();
 }
-
 async function finish() {
   if (G.finishing) return;
   G.finishing = true;
@@ -324,13 +485,12 @@ async function finish() {
   f.append(el('span', 'sp'), el('span', '', 'Đã đủ mã, đang nhận...'));
   try {
     const d = await post('/api/gate/finish', { t: G.t });
-    if (d.ok) { G.finishing = false; showView('result'); renderResult(d); return; }
+    if (d.ok) { G.finishing = false; renderKey(d); return; }
     if (d.code === 'GONE') { G.finishing = false; return expire(d.message); }
     f.textContent = '';
-    const b = el('span', 'bad', d.message || 'Có lỗi, thử lại.');
     const again = el('button', '', 'Thử lại'); again.type = 'button';
     again.onclick = () => finish();
-    f.append(b, again);
+    f.append(el('span', 'bad', d.message || 'Có lỗi, thử lại.'), again);
   } catch (e) {
     f.textContent = '';
     const again = el('button', '', 'Thử lại'); again.type = 'button';
@@ -339,99 +499,185 @@ async function finish() {
   }
   G.finishing = false;
 }
-
-// Dựng phần đầu thẻ kết quả (dấu tích + tiêu đề), trả về thẻ để trang thêm nội dung
-function resultShell(title, sub) {
-  const box = $('result'); box.textContent = '';
-  const card = el('div', 'rcard');
-  const ic = el('div', 'okc'); ic.setAttribute('aria-hidden', 'true');
-  ic.innerHTML = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-  card.append(ic, el('h2', '', title), el('p', 'lead', sub));
-  box.appendChild(card);
-  return card;
-}
-function copyBtn(getText, label, doneLabel) {
-  const b = el('button', 'rbig', label); b.type = 'button';
-  b.onclick = async () => {
-    try { await navigator.clipboard.writeText(getText()); b.textContent = doneLabel || 'Đã sao chép'; }
-    catch (e) { b.textContent = 'Giữ vào chữ để sao chép'; }
-  };
-  return b;
-}
-function againBtn(label) {
-  const b = el('button', 'rbig ghost', label); b.type = 'button';
-  b.onclick = () => leave();
-  return b;
-}
-
-// Bắt đầu 1 phiên mới (body: {plan} | {stock} | {app})
-async function gateBegin(body, meta) {
-  const ret = /^https?:/.test(location.protocol) ? location.origin + location.pathname : '';
-  const d = await post('/api/gate/start', Object.assign({ ret }, body));
-  if (!d.ok) return d;
-  store({ t: d.t, meta });
-  openGate(d.t, d.steps, meta, new Array(d.steps).fill(false), new Array(d.steps).fill(null));
-  return d;
+function renderKey(d) {
+  show('result');
+  const card = resultShell($('v-result'), 'Đã nhận key', d.product ? 'Key ' + d.product + '. Mỗi key chỉ giao cho một người.' : 'Sao chép key và lưu lại.');
+  card.appendChild(el('div', 'keybox', d.key));
+  const cp = bigBtn('Sao chép key', false, () => copyText(d.key, cp, 'Sao chép key'));
+  card.appendChild(cp);
+  if (isHttp(d.dl)) card.appendChild(linkBtn('Tải ứng dụng', d.dl, true));
+  card.appendChild(bigBtn('Lấy key khác', true, leave));
 }
 function openGate(t, steps, meta, done, links) {
   G.t = t; G.steps = steps; G.meta = meta || {};
   G.done = [null].concat(done); G.links = [null].concat(links); G.busy = [];
-  buildPanel(); updateRows(); showView('gate');
+  buildPanel(); updateRows(); show('gate');
   const first = G.done.slice(1).findIndex((x) => !x);
   if (first >= 0) { const r = G.rows[first + 1]; (G.links[first + 1] ? r.input : r.btn).focus({ preventScroll: true }); }
 }
 // Tải lại trang giữa chừng: khôi phục phiên đang làm
 async function gateResume() {
-  const s = loadStore();
+  const s = lsGet('gate_stock');
   if (!s || !s.t) return false;
   try {
     const d = await post('/api/gate/session', { t: s.t });
-    if (!d.ok) { store(null); return false; }
+    if (!d.ok) { lsSet('gate_stock', null); return false; }
     openGate(s.t, d.steps, s.meta || { title: d.name || 'Vượt link' }, d.done, d.links);
     if (d.used || d.done.every(Boolean)) finish();
     return true;
   } catch (e) { return false; }
 }
-const LABEL = { '5m': '5 phút', '30m': '30 phút', '1h': '1 giờ', '3h': '3 giờ', '6h': '6 giờ', '1d': '1 ngày', '3d': '3 ngày', '7d': '7 ngày', '10d': '10 ngày', '15d': '15 ngày', '30d': '30 ngày', '3m': '3 tháng', '6m': '6 tháng', '1y': '1 năm', 'perm': 'Vĩnh viễn' };
-const plans = Array.from(document.querySelectorAll('.plan'));
 
-function note(btn, text) { const s = btn.querySelector('small'); s.textContent = text || s.dataset.orig; }
-function setBusy(busy, active, text) {
-  plans.forEach((t) => { t.disabled = busy; });
-  if (active) note(active, busy ? text : '');
+/* ===================== Mua key tự động ===================== */
+const O = { oid: '', timer: null, busy: false, last: null, view: null };
+function stopPoll() { if (O.timer) { clearInterval(O.timer); O.timer = null; } }
+async function loadShop() {
+  const box = $('shopList');
+  state(box, 'Đang tải sản phẩm... (lần đầu có thể mất 30-60 giây)', true);
+  try {
+    const d = await getJson('/api/shop/products');
+    if (!d.ok) return state(box, d.message || 'Không tải được sản phẩm.');
+    box.textContent = '';
+    if (!d.items.length) return state(box, 'Chưa có sản phẩm nào. Quay lại sau nhé.');
+    d.items.forEach((it) => {
+      const card = el('article', 'item');
+      const out = it.count <= 0;
+      const info = el('div', 'info');
+      info.appendChild(el('h3', '', it.name));
+      if (it.desc) info.appendChild(el('p', '', it.desc.replace(/\s+/g, ' ')));
+      const meta = el('div', 'meta');
+      meta.appendChild(el('span', 'price', money(it.price)));
+      meta.appendChild(el('span', 'left' + (out ? ' out' : ''), out ? 'Hết key' : 'Còn ' + it.count));
+      info.appendChild(meta);
+      const btn = el('button', 'btn', out ? 'Hết' : 'Mua'); btn.type = 'button';
+      btn.disabled = out;
+      btn.setAttribute('aria-label', (out ? 'Hết key ' : 'Mua ') + it.name);
+      btn.onclick = () => buy(it, btn);
+      card.append(picOf(it.image), info, btn);
+      box.appendChild(card);
+    });
+  } catch (e) { state(box, 'Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi tải lại trang.'); }
 }
-
-fetch(CFG.api + '/api/gate/info').then((r) => r.json()).then((d) => {
-  if (d.devices) $('devs').textContent = d.devices;
-  if (!d.configured) { plans.forEach((t) => { t.disabled = true; }); showMsg('Chức năng lấy key chưa được bật.'); }
-}).catch(() => {});
-
-plans.forEach((t) => {
-  t.onclick = async () => {
-    showMsg('');
-    setBusy(true, t, 'Đang tạo phiên...');
-    try {
-      const d = await gateBegin({ plan: t.dataset.plan }, { title: t.dataset.title });
-      if (!d.ok) showMsg(d.message || 'Có lỗi, thử lại sau.');
-    } catch (e) {
-      showMsg('Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại.');
-    }
-    setBusy(false, t, '');
+async function buy(it, btn) {
+  showMsg('');
+  document.querySelectorAll('#shopList .btn').forEach((b) => { b.disabled = true; });
+  btn.classList.add('load');
+  try {
+    const d = await post('/api/shop/order', { product: it.id });
+    if (d.ok) { lsSet('shop_order', { oid: d.oid }); O.oid = d.oid; showOrder(d); startPoll(); return; }
+    showMsg(d.message || 'Không tạo được đơn, thử lại.');
+  } catch (e) { showMsg(NO_SERVER); }
+  loadShop();
+}
+function kvRow(label, value, mono, copyLabel) {
+  const r = el('div', 'kv');
+  r.append(el('span', '', label), el('b', mono ? 'mono' : '', value));
+  if (copyLabel) { const c = el('button', 'mini', 'Chép'); c.type = 'button'; c.onclick = () => copyText(copyLabel, c, 'Chép'); r.appendChild(c); }
+  return r;
+}
+function showOrder(d) {
+  O.last = d;
+  show('order');
+  const box = $('v-order');
+  box.textContent = '';
+  const back = el('button', 'back'); back.type = 'button';
+  back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
+  back.appendChild(document.createTextNode('Chọn sản phẩm khác'));
+  back.onclick = () => {
+    if (!confirm('Bỏ đơn này? Nếu đã chuyển khoản, hãy giữ lại mã ' + d.code + ' để admin hỗ trợ.')) return;
+    stopPoll(); lsSet('shop_order', null); O.oid = ''; show('shop'); loadShop();
   };
-});
-
-function renderResult(d) {
-  const card = resultShell('Đã nhận key', 'Thời hạn ' + (LABEL[d.duration] || d.duration).toLowerCase() + ', tính từ lần kích hoạt đầu tiên.');
-  const ring = el('div', 'keyring');
-  ring.appendChild(el('div', 'keybox', d.key));
-  card.append(ring, copyBtn(() => d.key, 'Sao chép key'), againBtn('Lấy key khác'));
-  const n = el('p', 'rnote');
-  const a = el('a', '', 'reset key'); a.href = '/';
-  n.append('Dán key này vào app để kích hoạt. Key dùng cho ' + $('devs').textContent + ' thiết bị, đổi máy thì ', a, '.');
-  card.appendChild(n);
+  const pay = el('div', 'pay');
+  const card = el('div', 'card');
+  card.appendChild(el('h2', '', d.product));
+  const am = el('div', 'amount');
+  const amb = el('b', '', money(d.amount));
+  const amc = el('button', 'mini', 'Chép'); amc.type = 'button'; amc.onclick = () => copyText(String(d.amount), amc, 'Chép');
+  am.append(amb, amc);
+  card.appendChild(am);
+  if (d.qr) {
+    const img = el('img', 'qr'); img.alt = 'Mã QR chuyển khoản'; img.src = d.qr;
+    const cap = el('p', 'qrcap', 'Quét mã bằng app ngân hàng, số tiền và nội dung điền sẵn.');
+    img.onerror = () => { img.remove(); cap.remove(); };
+    card.append(img, cap);
+  }
+  card.appendChild(kvRow('Ngân hàng', d.bank.name, false));
+  card.appendChild(kvRow('Số tài khoản', d.bank.account, true, d.bank.account));
+  if (d.bank.owner) card.appendChild(kvRow('Chủ tài khoản', d.bank.owner, false));
+  card.appendChild(kvRow('Nội dung CK', d.code, true, d.code));
+  const warn = el('div', 'warn');
+  const wb = el('b', '', 'Nhập đúng nội dung ' + d.code);
+  warn.append(wb, document.createTextNode('. Sai nội dung, hệ thống không nhận ra giao dịch. Chuyển đúng số tiền hoặc nhiều hơn. Đơn có hiệu lực đến ' + new Date(d.expiresAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + '.'));
+  card.appendChild(warn);
+  const wait = el('div', 'wait'); wait.id = 'orderWait';
+  wait.append(el('span', 'sp'), el('span', '', 'Đang chờ thanh toán. Trang tự kiểm tra vài giây một lần.'));
+  const chk = bigBtn('Tôi đã chuyển, kiểm tra ngay', false, () => checkOrder(true, chk));
+  pay.append(card, wait, chk);
+  box.append(back, pay);
+  O.view = { wait, chk };
+}
+function setWait(text, err) {
+  if (!O.view) return;
+  const w = O.view.wait;
+  w.className = 'wait' + (err ? ' err' : '');
+  w.textContent = '';
+  w.append(el('span', 'sp'), el('span', '', text));
+}
+function startPoll() {
+  stopPoll();
+  O.timer = setInterval(() => { if (!document.hidden) checkOrder(false); }, 6000);
+  setTimeout(() => checkOrder(false), 2500);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && O.timer) checkOrder(false); });
+async function checkOrder(manual, btn) {
+  if (O.busy || !O.oid) return;
+  O.busy = true;
+  if (btn) btn.disabled = true;
+  try {
+    const d = await post('/api/shop/check', { oid: O.oid });
+    if (!d.ok) {
+      if (d.code === 'GONE') { stopPoll(); lsSet('shop_order', null); O.oid = ''; show('shop'); loadShop(); showMsg(d.message || 'Đơn không còn tồn tại.'); return; }
+      setWait(d.message || 'Chưa kiểm tra được, thử lại.', true);
+      return;
+    }
+    O.last = d;
+    if (d.status === 'paid') { stopPoll(); lsSet('shop_order', null); O.oid = ''; renderBought(d); return; }
+    if (d.status === 'expired') { stopPoll(); setWait('Đơn đã hết hạn. Nếu bạn đã chuyển khoản, hãy liên hệ admin kèm mã ' + d.code + '.', true); if (O.view) O.view.chk.disabled = true; return; }
+    if (d.status === 'nostock') { setWait('Đã nhận tiền nhưng kho tạm hết key. Giữ lại mã ' + d.code + ', trang này sẽ tự giao key khi admin nhập thêm.', false); return; }
+    if (d.status === 'processing') { setWait('Đã nhận tiền, đang giao key...', false); return; }
+    if (d.short) { setWait('Đã nhận ' + money(d.short) + ' nhưng đơn cần ' + money(d.amount) + '. Liên hệ admin kèm mã ' + d.code + '.', true); return; }
+    if (d.bankError) { setWait('Chưa đọc được dữ liệu ngân hàng, sẽ thử lại sau vài giây.', false); return; }
+    setWait(manual ? 'Chưa thấy giao dịch. Nếu vừa chuyển, chờ khoảng 30 giây rồi bấm lại.' : 'Đang chờ thanh toán. Trang tự kiểm tra vài giây một lần.', false);
+  } catch (e) { setWait('Không kết nối được server, sẽ thử lại.', true); }
+  finally { O.busy = false; if (btn) btn.disabled = false; }
+}
+function renderBought(d) {
+  show('sresult');
+  const card = resultShell($('v-sresult'), 'Mua thành công', d.product ? 'Key ' + d.product + '. Lưu lại key này, không gửi lại lần nữa.' : 'Sao chép key và lưu lại.');
+  card.appendChild(el('div', 'keybox', d.key));
+  const cp = bigBtn('Sao chép key', false, () => copyText(d.key, cp, 'Sao chép key'));
+  card.appendChild(cp);
+  if (isHttp(d.dl)) card.appendChild(linkBtn('Tải ứng dụng', d.dl, true));
+  card.appendChild(bigBtn('Mua thêm', true, () => { show('shop'); loadShop(); }));
+}
+// Tải lại trang khi đang chờ thanh toán: mở lại đơn
+async function orderResume() {
+  const s = lsGet('shop_order');
+  if (!s || !s.oid) return false;
+  try {
+    const d = await post('/api/shop/check', { oid: s.oid });
+    if (!d.ok) { if (d.code === 'GONE') lsSet('shop_order', null); return false; }
+    O.oid = s.oid;
+    if (d.status === 'paid') { lsSet('shop_order', null); O.oid = ''; renderBought(d); return true; }
+    if (d.status === 'expired') { lsSet('shop_order', null); O.oid = ''; return false; }
+    showOrder(d); startPoll();
+    return true;
+  } catch (e) { return false; }
 }
 
-gateResume();
+/* ===================== Khởi động ===================== */
+show('home');
+(async () => { if (await gateResume()) return; await orderResume(); })();
 </script>
 </body>
 </html>
