@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>
-(function () { try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+(function () { var t = 'light'; try { var s = localStorage.getItem('theme'); if (s === 'light' || s === 'dark') t = s; } catch (e) {} document.documentElement.setAttribute('data-theme', t); })();
 </script>
 <style>
   :root { color-scheme:dark; --bg:#0a0a0a; --fg:#fafafa; --mut:#a3a3a3; --line:rgba(255,255,255,.17); --soft:rgba(255,255,255,.055); --soft2:rgba(255,255,255,.11); --inv:#fafafa; --on-inv:#0a0a0a; --bad:#ff8f8f; --field:#111; }

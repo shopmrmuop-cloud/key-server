@@ -463,7 +463,7 @@ app.post('/api/admin/extend-all', adminAuth, async (req, res) => {
 });
 
 // ===== Lấy key miễn phí (vượt link) =====
-// Luồng: /get -> chọn web vượt link (Link4m / Gtraffic) -> chọn loại key trong kho -> bấm "Tạo link" ở ô 1
+// Luồng: /get -> chọn web vượt link (Link4m) -> chọn loại key trong kho -> bấm "Tạo link" ở ô 1
 //   -> vượt link rút gọn -> /claim hiện MÃ XÁC MINH -> quay lại /get nhập mã vào ô 1 -> lặp lại cho các ô sau
 //   -> đủ mã thì nhận 1 key trong kho (key đó bị xóa khỏi kho).
 // Biến môi trường (tùy chọn):
@@ -492,19 +492,6 @@ function siteBase(req) {
 }
 // ===== Gọi API web rút gọn =====
 // - Link4m: trả JSON có shortenedUrl.
-// - Gtraffic: trả { id, url, remaining }. "url" trong kết quả là link GỐC, link rút gọn phải ghép = GTRAFFIC_SHORT_BASE + "/" + id
-//   (bản cũ không biết điều này nên báo "Gtraffic đang lỗi"). Thử lần lượt 2 địa chỉ API: dr-manager và manager.
-// Biến môi trường (tùy chọn): GTRAFFIC_API_KEY, GTRAFFIC_API_URL (có {url}), GTRAFFIC_SHORT_BASE (mặc định https://gtraffic.io)
-const GTRAFFIC_KEY = process.env.GTRAFFIC_API_KEY || '5a7ad6cc7a5d458c9a0140ceeba45f60';
-const GTRAFFIC_SHORT_BASE = (process.env.GTRAFFIC_SHORT_BASE || 'https://gtraffic.io').replace(/\/+$/, '');
-// GTRAFFIC_RELAY_URL: địa chỉ Cloudflare Worker trung gian (có {url}), dùng khi gtraffic chặn IP của Render.
-const GTRAFFIC_TEMPLATES = Array.from(new Set([
-  process.env.GTRAFFIC_RELAY_URL,
-  process.env.GTRAFFIC_API_URL,
-  'https://manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=' + GTRAFFIC_KEY + '&url={url}',
-  'https://dr-manager.gtraffic.io/api/cong-khai/tao-lien-ket?apikey=' + GTRAFFIC_KEY + '&url={url}',
-].filter(Boolean)));
-
 const FETCH_HEADERS = {
   'user-agent': 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
   accept: 'application/json,text/plain,*/*',
@@ -574,10 +561,9 @@ async function shortenWith(tpl, dest, idBase) {
 
 const PROVIDERS = {
   link4m: { name: 'Link4m', templates: [SHORTENER_API_URL], idBase: '' },
-  gtraffic: { name: 'Gtraffic', templates: GTRAFFIC_TEMPLATES, idBase: GTRAFFIC_SHORT_BASE },
 };
-const PROVIDER_NAMES = { link4m: 'Link4m', gtraffic: 'Gtraffic' };
-function pickProvider(p) { p = String(p || 'link4m').toLowerCase(); return PROVIDERS[p] ? p : null; }
+const PROVIDER_NAMES = { link4m: 'Link4m' };
+function pickProvider() { return 'link4m'; }
 // Người dùng tự chọn web rút gọn cho từng link
 async function makeShortLink(dest, provider) {
   const P = PROVIDERS[provider || 'link4m'];
@@ -591,7 +577,7 @@ async function makeShortLink(dest, provider) {
   return { link: null, detail };
 }
 function shortFail(provider, detail) {
-  return PROVIDER_NAMES[provider] + ' không tạo được link' + (detail ? ' (' + detail + ')' : '') + '. Bấm lại, hoặc đổi sang web vượt link khác.';
+  return PROVIDER_NAMES[provider] + ' không tạo được link' + (detail ? ' (' + detail + ')' : '') + '. Bấm lại sau vài giây.';
 }
 
 app.use('/api/gate', (req, res, next) => {
@@ -1233,8 +1219,7 @@ app.post('/api/gate/link', rateLimit(30, 60 * 1000), async (req, res) => {
     const t = String(req.body.t || '');
     const i = parseInt(req.body.i, 10);
     if (!validT(t) || !(i >= 1 && i <= 20)) return res.json({ ok: false, message: 'Yêu cầu không hợp lệ.' });
-    const provider = pickProvider(req.body.provider);
-    if (!provider) return res.json({ ok: false, message: 'Web vượt link không hợp lệ.' });
+    const provider = pickProvider();
     const cur = (await db.ref('sessions/' + t).once('value')).val();
     if (!cur) return res.json({ ok: false, code: 'GONE', message: 'Phiên không tồn tại hoặc đã hết hạn, hãy bắt đầu lại.' });
     if (cur.uaHash !== sha(req.get('user-agent') || '')) return res.json({ ok: false, message: 'Hãy mở trang bằng đúng trình duyệt bạn đã bấm bắt đầu.' });

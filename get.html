@@ -10,7 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>
 // Áp giao diện sáng/tối đã lưu trước khi vẽ trang để không bị nháy
-(function () { try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+(function () { var t = 'light'; try { var s = localStorage.getItem('theme'); if (s === 'light' || s === 'dark') t = s; } catch (e) {} document.documentElement.setAttribute('data-theme', t); })();
 </script>
 <style>
   :root { color-scheme:dark; --bg:#0a0a0a; --fg:#fafafa; --mut:#a3a3a3; --line:rgba(255,255,255,.17); --soft:rgba(255,255,255,.055); --soft2:rgba(255,255,255,.11); --inv:#fafafa; --on-inv:#0a0a0a; --bad:#ff8f8f; }
@@ -41,6 +41,9 @@
   .lead { margin:6px 0 16px; color:var(--mut); font-size:14px; }
 
   /* nút lớn ở trang chủ + chọn web vượt link */
+  .tabs { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding:4px; margin:0 0 18px; border:1px solid var(--line); border-radius:14px; background:var(--soft); }
+  .tabs button { padding:11px 8px; border:0; border-radius:10px; background:transparent; color:var(--mut); font:inherit; font-size:15px; font-weight:600; cursor:pointer; }
+  .tabs button.on { background:var(--inv); color:var(--on-inv); }
   .tiles { display:grid; gap:10px; }
   .tile { display:flex; align-items:center; gap:14px; width:100%; padding:18px 16px; border:1px solid var(--line); border-radius:16px; background:var(--soft); text-align:left; cursor:pointer; transition:background .15s,border-color .15s; }
   .tile:hover { background:var(--soft2); border-color:var(--fg); }
@@ -163,42 +166,19 @@
   <header class="top">
     <div>
       <h1>Lấy key</h1>
-      <p class="sub">Vượt link miễn phí hoặc mua key tự động.</p>
+      <p class="sub">Vượt link miễn phí hoặc mua key.</p>
     </div>
     <button class="icon" id="theme" type="button" aria-label="Đổi giao diện sáng hoặc tối"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
   </header>
 
-  <!-- Trang chủ -->
-  <section id="v-home" class="view">
-    <div class="tiles">
-      <button class="tile" id="goGate" type="button">
-        <span class="tt"><b>Vượt link</b><small>Miễn phí. Vượt link rút gọn để nhận key.</small></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-      </button>
-      <button class="tile" id="goShop" type="button">
-        <span class="tt"><b>Mua key tự động</b><small>Chuyển khoản MB Bank, key tự gửi sau vài giây.</small></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-      </button>
-    </div>
-  </section>
+  <nav class="tabs" id="tabs" role="tablist">
+    <button type="button" id="tabGate" role="tab">Vượt link</button>
+    <button type="button" id="tabShop" role="tab">Mua key</button>
+  </nav>
 
   <!-- Chọn web vượt link -->
-  <section id="v-src" class="view" hidden>
-    <button class="back" type="button" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Quay lại</button>
-    <h2>Chọn web vượt link</h2>
-    <p class="lead">Chọn web nào mở được trên mạng của bạn. Muốn đổi lúc nào cũng được.</p>
-    <div class="two">
-      <button class="tile" type="button" data-p="link4m"><b>Link4m</b><small>Vượt bằng Link4m</small></button>
-      <button class="tile" type="button" data-p="gtraffic"><b>Gtraffic</b><small>Vượt bằng Gtraffic</small></button>
-    </div>
-  </section>
-
   <!-- Chọn loại key trong kho -->
   <section id="v-list" class="view" hidden>
-    <div class="head">
-      <button class="back" type="button" data-go="src"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Quay lại</button>
-      <button class="chipbtn" id="provChip" type="button"></button>
-    </div>
     <div id="list" class="list"></div>
   </section>
 
@@ -207,7 +187,6 @@
 
   <!-- Mua key -->
   <section id="v-shop" class="view" hidden>
-    <button class="back" type="button" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>Quay lại</button>
     <h2>Mua key tự động</h2>
     <p class="lead">Chọn gói, chuyển khoản đúng nội dung, key hiện ngay trên trang này.</p>
     <div id="shopList" class="list"></div>
@@ -235,10 +214,13 @@ function lsSet(k, v) { try { if (v) localStorage.setItem(k, JSON.stringify(v)); 
 const money = (n) => Number(n || 0).toLocaleString('vi-VN') + ' đ';
 const NO_SERVER = 'Không kết nối được server. Nếu server mới thức dậy, chờ 30-60 giây rồi bấm lại.';
 
-const VIEWS = ['home', 'src', 'list', 'gate', 'result', 'shop', 'order', 'sresult'];
+const VIEWS = ['list', 'gate', 'result', 'shop', 'order', 'sresult'];
 function show(v) {
   VIEWS.forEach((n) => { $('v-' + n).hidden = n !== v; });
-  $('foot').hidden = !(v === 'home' || v === 'list' || v === 'gate');
+  $('foot').hidden = !(v === 'list' || v === 'gate' || v === 'shop');
+  $('tabs').hidden = !(v === 'list' || v === 'gate' || v === 'shop');
+  $('tabGate').classList.toggle('on', v === 'list' || v === 'gate');
+  $('tabShop').classList.toggle('on', v === 'shop');
   showMsg('');
   window.scrollTo(0, 0);
 }
@@ -293,18 +275,11 @@ function linkBtn(label, href, ghost) { const a = el('a', 'big' + (ghost ? ' ghos
 const isHttp = (u) => /^https?:\/\//i.test(u || '');
 
 /* ===================== Trang chủ ===================== */
-$('goGate').onclick = () => show('src');
-$('goShop').onclick = () => { show('shop'); loadShop(); };
+$('tabGate').onclick = () => { if (!$('tabGate').classList.contains('on')) go('list'); };
+$('tabShop').onclick = () => { stopPoll(); show('shop'); loadShop(); };
 
 /* ===================== Vượt link ===================== */
-const S = { provider: (lsGet('gate_provider') || 'link4m') };
-const PNAME = { link4m: 'Link4m', gtraffic: 'Gtraffic' };
-function provider() { return S.provider === 'gtraffic' ? 'gtraffic' : 'link4m'; }
-document.querySelectorAll('[data-p]').forEach((b) => {
-  b.onclick = () => { S.provider = b.dataset.p; lsSet('gate_provider', S.provider); go('list'); };
-});
-function setChip() { $('provChip').textContent = 'Đang dùng ' + PNAME[provider()] + ' · Đổi'; }
-$('provChip').onclick = () => show('src');
+function provider() { return 'link4m'; }
 
 const G = { t: '', steps: 0, done: [], links: [], busy: [], rows: [], meta: null, finishing: false };
 function leave() {
@@ -339,7 +314,6 @@ function renderList(items, configured) {
   });
 }
 async function loadStock() {
-  setChip();
   state($('list'), 'Đang tải kho key... (lần đầu có thể mất 30-60 giây)', true);
   try {
     const d = await getJson('/api/gate/stock');
@@ -676,7 +650,7 @@ async function orderResume() {
 }
 
 /* ===================== Khởi động ===================== */
-show('home');
+go('list');
 (async () => { if (await gateResume()) return; await orderResume(); })();
 </script>
 </body>
